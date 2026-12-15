@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { submitGeminiGeneration, GeminiGenerationRequest, isQuotaError } from "@/lib/gemini";
+import { isMockMode, mockDelay, pickMockImage, MOCK_IMAGE_MESSAGE } from "@/lib/mock-generation";
 
 export const runtime = "nodejs";
 
@@ -19,6 +20,24 @@ export async function POST(req: NextRequest) {
         { error: "Prompt is required to generate an influencer image." },
         { status: 400 }
       );
+    }
+
+    // Mock mode: return a sample image without calling Gemini (saves API quota)
+    if (isMockMode()) {
+      await mockDelay();
+      return NextResponse.json({
+        isSimulated: true,
+        isMock: true,
+        message: MOCK_IMAGE_MESSAGE,
+        imageGeneration: {
+          id: `mock-${Date.now()}-img`,
+          state: "completed",
+          output: [{ url: pickMockImage(prompt) }],
+          model: "mock",
+          type: "image",
+          created_at: new Date().toISOString(),
+        },
+      });
     }
 
     const effectiveApiKey = apiKey || process.env.GEMINI_API_KEY;

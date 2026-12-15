@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateGeminiVideo, GeminiVideoError, GeminiVideoRequest } from "@/lib/gemini-video";
 import { isQuotaError } from "@/lib/gemini";
+import { isMockMode, mockDelay, MOCK_VIDEO_MESSAGE } from "@/lib/mock-generation";
 
 export const runtime = "nodejs";
 // Video generation can take a few minutes (only enforced on hosts like Vercel)
@@ -21,6 +22,12 @@ export async function POST(req: NextRequest) {
         { error: "Prompt is required to generate an influencer video." },
         { status: 400 }
       );
+    }
+
+    // Mock mode: the page shows its sample video preview; Gemini is never called
+    if (isMockMode()) {
+      await mockDelay(3000);
+      return NextResponse.json({ isSimulated: true, isMock: true, message: MOCK_VIDEO_MESSAGE });
     }
 
     const effectiveApiKey = apiKey || process.env.GEMINI_API_KEY;

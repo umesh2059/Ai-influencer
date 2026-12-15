@@ -21,6 +21,7 @@ For the overall architecture, see [PROJECT_DOCUMENTATION.md](PROJECT_DOCUMENTATI
 11. [Bug: Image generation stuck "forever" (Supabase auth deadlock)](#11-bug-image-generation-stuck-forever-supabase-auth-deadlock)
 12. [Bug: Red "Console Error" popup for Gemini quota errors](#12-bug-red-console-error-popup-for-gemini-quota-errors)
 13. [Feature: AI video generation (Image / Video switch)](#13-feature-ai-video-generation-image--video-switch)
+14. [Feature: Mock mode (dummy images/videos, no API quota used)](#14-feature-mock-mode-dummy-imagesvideos-no-api-quota-used)
 
 ---
 
@@ -731,3 +732,78 @@ else { const data = await response.json(); /* show the message */ }
 4. **Persist to Supabase**: upload files to Supabase Storage and save post rows in the database, so posts survive a page reload.
 5. **Charge credits for video**: e.g. 50 for an image, 150 for a video, charged only when real media is generated.
 6. **Image-to-video from saved models**: an "Animate" button on a model card in the Personas Directory.
+
+---
+
+## 14. Feature: Mock mode (dummy images/videos, no API quota used)
+
+### The problem
+
+The Gemini API key only allows a few generations. After 4–5 images the quota runs out and Google answers with a **429 / RESOURCE_EXHAUSTED** error. Real images need a paid plan. Until then we still want to build and demo the full flow (prompt → loading → result) without spending quota.
+
+### The solution: one switch in `.env`
+
+```env
+# true  = sample images/videos, Gemini is never called
+# false = real generation with GEMINI_API_KEY (needs a paid key)
+MOCK_GENERATION=true
+```
+
+After changing it, save `.env`. The dev server reloads env files on its own; if it doesn't, restart `npm run dev`.
+
+### How it works
+
+```
+Browser ──POST──▶ /api/gemini/generate ──▶ isMockMode()?
+                                            ├─ yes → wait 1.5s → return sample image (JSON)
+                                            └─ no  → call Gemini (old behaviour)
+
+Browser ──POST──▶ /api/gemini/video    ──▶ isMockMode()?
+                                            ├─ yes → wait 3s → { isSimulated, isMock, message }
+                                            │         (the page plays its built-in sample clip)
+                                            └─ no  → call Gemini Omni (old behaviour)
+```
+
+The mock response has **the same shape** as a real one (`imageGeneration.output[0].url`), so the pages didn't need to change how they read results. That's the key idea: **mock at the boundary, keep the contract the same.** When you switch to real mode, no frontend code changes.
+
+### New file: `lib/mock-generation.ts`
+
+| Function | What it does |
+|---|---|
+| `isMockMode()` | `true` when `process.env.MOCK_GENERATION === "true"` |
+| `pickMockImage(prompt)` | Picks one of 12 Unsplash sample photos. It **hashes the prompt**, so the same prompt always gives the same image and different prompts give different ones (feels more real than one fixed picture). |
+| `mockDelay(ms)` | Fake wait so spinners and progress bars still animate like a real request. |
+| `MOCK_IMAGE_MESSAGE` / `MOCK_VIDEO_MESSAGE` | The notice shown to the user. |
+
+### Changed files
+
+- `app/api/gemini/generate/route.ts`: mock check runs **after** prompt validation and **before** the API key is used. Returns `isSimulated: true, isMock: true`.
+- `app/api/gemini/video/route.ts`: same idea for video.
+- `app/dashboard/page.tsx` and `components/InteractiveInfluencerGenerator.tsx`: when `data.isMock` is true they show the "Mock mode is on" message instead of "No API key is set" (which would be wrong, since the key *is* set).
+- `.env`: added `MOCK_GENERATION=true`.
+
+### Key concepts to study
+
+**1. Why the check is on the server, not the browser.** `MOCK_GENERATION` has no `NEXT_PUBLIC_` prefix, so it only exists on the server. Every page calls the same two API routes, so one check there covers the dashboard, the studio and the landing-page generator at once.
+
+**2. `isSimulated` vs `isMock`.** `isSimulated` already existed and means "this is not a real Gemini result". `isMock` was added to say *why*: mock mode is switched on (as opposed to a missing key). The pages use it to pick the right message.
+
+**3. Validation still runs in mock mode.** An empty prompt still gets a 400 error, so you're testing real behaviour, not skipping it.
+
+### Testing
+
+| Test | Result |
+|---|---|
+| `POST /api/gemini/generate` "fashion model in Paris" | Sample image in **1.7 s**, `isMock: true`, no Gemini call |
+| Same route, "gym influencer" | A **different** sample image |
+| `POST /api/gemini/video` | Mock JSON in **3.1 s** |
+| Empty prompt | Still **400** "Prompt is required…" |
+| `npx tsc --noEmit` | No errors |
+
+### When you get a paid key
+
+1. Put the key in `GEMINI_API_KEY` in `.env`.
+2. Set `MOCK_GENERATION=false`.
+3. Generate one image and one 5s video to confirm it all works.
+
+Note: credits are still deducted in mock mode (same as before for sample images), so the credit system can be tested too.

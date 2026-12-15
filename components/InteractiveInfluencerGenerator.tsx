@@ -331,7 +331,9 @@ export default function InteractiveInfluencerGenerator() {
         setIsLiveGeminiOutput(false);
         if (data.isSimulated) {
           setNotification({
-            text: "Demo Preview: Set your GEMINI_API_KEY to generate real videos. Showing a sample preview.",
+            text: data.isMock
+              ? data.message
+              : "Demo Preview: Set your GEMINI_API_KEY to generate real videos. Showing a sample preview.",
             type: "info",
           });
         } else {
@@ -406,7 +408,9 @@ export default function InteractiveInfluencerGenerator() {
       // Handle Simulated/Fallback mode
       if (data.isSimulated) {
         setNotification({
-          text: "Demo Preview: Set your GEMINI_API_KEY to trigger live generations.",
+          text: data.isMock
+            ? data.message
+            : "Demo Preview: Set your GEMINI_API_KEY to trigger live generations.",
           type: "info",
         });
         const currentPreset = INFLUENCER_DB[niche][style];

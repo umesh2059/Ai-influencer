@@ -387,7 +387,11 @@ export default function DashboardPage() {
       }
 
       if (portraitData.isSimulated) {
-        setGenerationNotice("No Gemini API key is set, so these are sample images. Add your key in Settings to generate images from your options and prompt.");
+        setGenerationNotice(
+          portraitData.isMock
+            ? portraitData.message
+            : "No Gemini API key is set, so these are sample images. Add your key in Settings to generate images from your options and prompt."
+        );
       } else if (portraitData.error || fullBodyData.error) {
         const apiError: string = portraitData.error || fullBodyData.error;
         setGenerationNotice(
