@@ -76,7 +76,7 @@ export default function Pricing() {
   return (
     <section id="pricing" className="py-24 relative overflow-hidden bg-black/20">
       {/* Background lights */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[300px] bg-purple-600/10 rounded-full blur-[100px] pointer-events-none" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-125 h-75 bg-purple-600/10 rounded-full blur-[100px] pointer-events-none" />
 
       <div className="max-w-7xl mx-auto px-6 relative z-10">
         <div className="text-center max-w-3xl mx-auto mb-16 space-y-6">
@@ -84,7 +84,7 @@ export default function Pricing() {
             Pricing Plans
           </div>
           <h2 className="text-4xl md:text-5xl font-bold tracking-tight text-white">
-            Simple Billing. <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-500">Uncompromised Power.</span>
+            Simple Billing. <span className="text-transparent bg-clip-text bg-linear-to-r from-purple-400 to-pink-500">Uncompromised Power.</span>
           </h2>
           <p className="text-slate-400 text-base md:text-lg">
             Choose a plan that fits your creator agency model. Start for free, upgrade or downgrade anytime.
@@ -126,7 +126,7 @@ export default function Pricing() {
                 {plan.isPopular && (
                   <>
                     {/* Glowing highlight stripe */}
-                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-gradient-to-r from-purple-600 to-pink-600 text-white text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 shadow-md shadow-purple-600/30">
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-linear-to-r from-purple-600 to-pink-600 text-white text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 shadow-md shadow-purple-600/30">
                       <Sparkles size={10} />
                       Most Popular Option
                     </div>
@@ -135,7 +135,7 @@ export default function Pricing() {
 
                 <div>
                   <h3 className="text-xl font-bold text-white mb-2">{plan.name}</h3>
-                  <p className="text-xs text-slate-400 leading-relaxed min-h-[36px]">{plan.description}</p>
+                  <p className="text-xs text-slate-400 leading-relaxed min-h-9">{plan.description}</p>
 
                   {/* Price */}
                   <div className="my-6 flex items-baseline gap-2">
@@ -149,7 +149,7 @@ export default function Pricing() {
                   <ul className="space-y-3.5 text-sm text-slate-300">
                     {plan.features.map((feature, fIdx) => (
                       <li key={fIdx} className="flex items-start gap-3">
-                        <span className="mt-0.5 w-4 h-4 rounded-full bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 flex-shrink-0">
+                        <span className="mt-0.5 w-4 h-4 rounded-full bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
                           <Check size={10} />
                         </span>
                         <span className="text-xs">{feature}</span>
@@ -163,7 +163,7 @@ export default function Pricing() {
                     onClick={handlePlanClick}
                     className={`w-full py-3.5 px-6 rounded-2xl font-semibold text-sm transition-all duration-300 cursor-pointer ${
                       plan.isPopular
-                        ? "bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white shadow-[0_4px_20px_rgba(168,85,247,0.3)]"
+                        ? "bg-linear-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white shadow-[0_4px_20px_rgba(168,85,247,0.3)]"
                         : "bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-white"
                     }`}
                   >

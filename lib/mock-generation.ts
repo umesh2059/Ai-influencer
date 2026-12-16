@@ -1,9 +1,11 @@
 /**
- * Mock (dummy) generation mode.
+ * Dummy (sample) data for image/video generation.
  *
- * Set MOCK_GENERATION=true in .env to make /api/gemini/generate and /api/gemini/video
- * return sample media instead of calling Google. Nothing is sent to Gemini, so no quota is used.
- * Set it to false (or remove it) once you have a paid API key.
+ * Normal flow: Gemini is always tried first. Only when Google answers that the
+ * API key's quota is used up do the routes return a sample image/video instead.
+ *
+ * Optional: MOCK_GENERATION=true in .env skips Gemini completely (useful while
+ * building the UI so no quota is spent). Leave it false for the normal flow.
  */
 
 export function isMockMode(): boolean {
@@ -49,3 +51,26 @@ export const MOCK_IMAGE_MESSAGE =
   "Mock mode is on (MOCK_GENERATION=true), so a sample image is shown. No API quota was used.";
 export const MOCK_VIDEO_MESSAGE =
   "Mock mode is on (MOCK_GENERATION=true), so a sample video preview is shown. No API quota was used.";
+
+// Shown when Gemini was tried but the API key has no quota left
+export const QUOTA_FALLBACK_IMAGE_MESSAGE =
+  "Your Gemini API quota is used up, so a sample image is shown. Enable billing in Google AI Studio to generate real images.";
+export const QUOTA_FALLBACK_VIDEO_MESSAGE =
+  "Your Gemini API quota is used up, so a sample video preview is shown. Enable billing in Google AI Studio to generate real videos.";
+
+/** The same JSON shape as a real image result, so pages read it the same way. */
+export function sampleImageResponse(prompt: string, message: string, extra: Record<string, unknown> = {}) {
+  return {
+    isSimulated: true,
+    ...extra,
+    message,
+    imageGeneration: {
+      id: `sample-${Date.now()}-img`,
+      state: "completed",
+      output: [{ url: pickMockImage(prompt) }],
+      model: "sample",
+      type: "image",
+      created_at: new Date().toISOString(),
+    },
+  };
+}

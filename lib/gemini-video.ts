@@ -42,8 +42,13 @@ interface VideoContent {
 }
 
 /** Finds the video in the response: steps[] → type "model_output" → content[] → type "video" */
-function findVideoContent(response: any): VideoContent | undefined {
-  const steps: any[] = Array.isArray(response?.steps) ? response.steps : [];
+interface InteractionStep {
+  type?: string;
+  content?: VideoContent[];
+}
+
+function findVideoContent(response: { steps?: InteractionStep[] } | null): VideoContent | undefined {
+  const steps: InteractionStep[] = Array.isArray(response?.steps) ? response.steps : [];
   const outputSteps = [
     ...steps.filter((s) => s?.type === "model_output"),
     ...steps.filter((s) => s?.type !== "model_output"),

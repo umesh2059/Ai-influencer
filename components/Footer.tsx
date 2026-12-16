@@ -11,7 +11,7 @@ export default function Footer() {
         {/* Brand Block */}
         <div className="md:col-span-4 space-y-4">
           <a href="#" className="flex items-center gap-2 group">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-purple-600 to-pink-600 flex items-center justify-center text-white shadow-md">
+            <div className="w-8 h-8 rounded-lg bg-linear-to-tr from-purple-600 to-pink-600 flex items-center justify-center text-white shadow-md">
               <Sparkles size={16} />
             </div>
             <span className="font-bold text-lg text-white">

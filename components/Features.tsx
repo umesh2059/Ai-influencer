@@ -1,5 +1,5 @@
 import React from "react";
-import { Sparkles, Calendar, Analytics, Users, Globe, Settings, Zap } from "./Icons";
+import { Sparkles, Calendar, Analytics, Users, Globe, Zap } from "./Icons";
 
 export default function Features() {
   const featuresList = [
@@ -48,8 +48,8 @@ export default function Features() {
   return (
     <section id="features" className="py-24 relative overflow-hidden bg-black/40">
       {/* Background blur blobs */}
-      <div className="absolute top-1/3 left-10 w-[350px] h-[350px] bg-purple-600/5 rounded-full blur-[90px] pointer-events-none" />
-      <div className="absolute bottom-10 right-10 w-[350px] h-[350px] bg-pink-600/5 rounded-full blur-[90px] pointer-events-none" />
+      <div className="absolute top-1/3 left-10 w-87.5 h-87.5 bg-purple-600/5 rounded-full blur-[90px] pointer-events-none" />
+      <div className="absolute bottom-10 right-10 w-87.5 h-87.5 bg-pink-600/5 rounded-full blur-[90px] pointer-events-none" />
 
       <div className="max-w-7xl mx-auto px-6 relative z-10">
         <div className="text-center max-w-3xl mx-auto mb-16 space-y-4">
@@ -58,7 +58,7 @@ export default function Features() {
             Platform Capabilities
           </div>
           <h2 className="text-4xl md:text-5xl font-bold tracking-tight text-white">
-            Engineered for <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-500">Infinite Scale</span>
+            Engineered for <span className="text-transparent bg-clip-text bg-linear-to-r from-purple-400 to-pink-500">Infinite Scale</span>
           </h2>
           <p className="text-slate-400 text-base md:text-lg">
             Traditional influencer agencies spend weeks organizing photoshoots, copywriting, and analyzing data. Our AI model accomplishes this in seconds.
@@ -75,7 +75,7 @@ export default function Features() {
                 className={`${feature.colSpan} glass-panel glass-panel-hover rounded-3xl p-8 border-slate-800/80 flex flex-col justify-between transition-all duration-300 relative group`}
               >
                 {/* Subtle gradient overlay on hover */}
-                <div className="absolute inset-0 bg-gradient-to-tr from-purple-600/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-3xl pointer-events-none" />
+                <div className="absolute inset-0 bg-linear-to-tr from-purple-600/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 rounded-3xl pointer-events-none" />
 
                 <div className="space-y-6 relative z-10">
                   {/* Icon wrap */}

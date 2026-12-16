@@ -1,19 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import { submitGeminiGeneration, GeminiGenerationRequest, isQuotaError } from "@/lib/gemini";
-import { isMockMode, mockDelay, pickMockImage, MOCK_IMAGE_MESSAGE } from "@/lib/mock-generation";
+import {
+  isMockMode,
+  mockDelay,
+  sampleImageResponse,
+  MOCK_IMAGE_MESSAGE,
+  QUOTA_FALLBACK_IMAGE_MESSAGE,
+} from "@/lib/mock-generation";
 
 export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
+  // Kept outside try so the quota fallback in catch can use it
+  let prompt = "";
   try {
     const body = await req.json();
     const {
-      prompt,
       aspect_ratio = "1:1",
       model,
       apiKey,
       user_id,
     } = body;
+    prompt = body.prompt;
 
     if (!prompt || typeof prompt !== "string") {
       return NextResponse.json(
@@ -25,19 +33,7 @@ export async function POST(req: NextRequest) {
     // Mock mode: return a sample image without calling Gemini (saves API quota)
     if (isMockMode()) {
       await mockDelay();
-      return NextResponse.json({
-        isSimulated: true,
-        isMock: true,
-        message: MOCK_IMAGE_MESSAGE,
-        imageGeneration: {
-          id: `mock-${Date.now()}-img`,
-          state: "completed",
-          output: [{ url: pickMockImage(prompt) }],
-          model: "mock",
-          type: "image",
-          created_at: new Date().toISOString(),
-        },
-      });
+      return NextResponse.json(sampleImageResponse(prompt, MOCK_IMAGE_MESSAGE, { isMock: true }));
     }
 
     const effectiveApiKey = apiKey || process.env.GEMINI_API_KEY;
@@ -70,28 +66,27 @@ export async function POST(req: NextRequest) {
       success: true,
       imageGeneration: imageGen,
     });
-  } catch (err: any) {
-    const message: string = err?.message || "";
+  } catch (err) {
+    const error = err instanceof Error ? err : new Error(String(err));
+    const message = error.message;
 
-    // Quota / rate-limit errors are expected (e.g. free-tier keys have 0 image quota),
-    // so answer with a short 429 instead of Google's long raw message as a 500
+    // Quota used up: Gemini was tried, so now fall back to a sample (dummy) image
+    // instead of an error. The page shows it with a "quota is used up" notice.
     if (isQuotaError(message)) {
-      console.warn("Gemini quota exceeded:", message.split("\n")[0]);
+      console.warn("Gemini quota exceeded, returning a sample image:", message.split("\n")[0]);
       return NextResponse.json(
-        {
-          error:
-            "Your Gemini API key has no image-generation quota left. Enable billing in Google AI Studio or use a different key.",
+        sampleImageResponse(prompt, QUOTA_FALLBACK_IMAGE_MESSAGE, {
+          isFallback: true,
           code: "QUOTA_EXCEEDED",
-        },
-        { status: 429 }
+        })
       );
     }
 
     console.error("Gemini Generation Error:", err);
     return NextResponse.json(
       {
-        error: err.message || "Failed to submit Gemini generation job.",
-        details: err.toString(),
+        error: message || "Failed to submit Gemini generation job.",
+        details: error.toString(),
       },
       { status: 500 }
     );

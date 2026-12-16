@@ -201,15 +201,26 @@ const GEMINI_VIDEO_STEPS = [
 ];
 
 type MediaType = "image" | "video";
+type Niche = "Fashion" | "Fitness" | "Tech & Gaming" | "Travel";
+type Style = "Photorealistic" | "Cyberpunk" | "Anime/3D";
+type Platform = "Instagram" | "TikTok" | "YouTube";
+
+/** The default prompt for the current selections (the user can still edit it). */
+function buildDefaultPrompt(niche: Niche, style: Style, platform: Platform): string {
+  const basePersona = INFLUENCER_DB[niche]?.[style]?.name || "AI Influencer";
+  return `Ultra-detailed ${style.toLowerCase()} portrait and dynamic pose of virtual influencer ${basePersona} for ${platform}, ${niche.toLowerCase()} niche. Volumetric lighting, sharp facial topology, hyper-realistic textures, natural skin pores, 8k resolution cinematic look.`;
+}
 
 export default function InteractiveInfluencerGenerator() {
-  const [niche, setNiche] = useState<"Fashion" | "Fitness" | "Tech & Gaming" | "Travel">("Fashion");
-  const [style, setStyle] = useState<"Photorealistic" | "Cyberpunk" | "Anime/3D">("Photorealistic");
-  const [platform, setPlatform] = useState<"Instagram" | "TikTok" | "YouTube">("Instagram");
+  const [niche, setNiche] = useState<Niche>("Fashion");
+  const [style, setStyle] = useState<Style>("Photorealistic");
+  const [platform, setPlatform] = useState<Platform>("Instagram");
   const [aspectRatio, setAspectRatio] = useState<"1:1" | "9:16" | "16:9">("9:16");
 
   // Custom Selection Prompt
-  const [userPrompt, setUserPrompt] = useState<string>("");
+  const [userPrompt, setUserPrompt] = useState<string>(() =>
+    buildDefaultPrompt("Fashion", "Photorealistic", "Instagram")
+  );
   const [apiKey, setApiKey] = useState<string>("");
   const [showKeyInput, setShowKeyInput] = useState<boolean>(false);
 
@@ -226,7 +237,8 @@ export default function InteractiveInfluencerGenerator() {
   const [mediaType, setMediaType] = useState<MediaType>("image");
   const [videoDuration, setVideoDuration] = useState<5 | 10 | 15>(5);
   const [generatedVideoUrl, setGeneratedVideoUrl] = useState<string | null>(null);
-  const [videoLoadFailed, setVideoLoadFailed] = useState(false);
+  // Remembers which video URL failed to load, so a new video gets a fresh try
+  const [failedVideoSrc, setFailedVideoSrc] = useState<string | null>(null);
 
   // Free the previous video's memory whenever it's replaced or the component unmounts
   useEffect(() => {
@@ -235,31 +247,40 @@ export default function InteractiveInfluencerGenerator() {
     };
   }, [generatedVideoUrl]);
 
-  // A generated video belongs to the current niche/style; clear it when they change
-  useEffect(() => {
-    setGeneratedVideoUrl(null);
-  }, [niche, style]);
-
-  // Video model supports 9:16 and 16:9 only
-  useEffect(() => {
-    if (mediaType === "video" && aspectRatio === "1:1") setAspectRatio("9:16");
-  }, [mediaType, aspectRatio]);
-
   const videoSrc = generatedVideoUrl || profile.videoUrl;
-  useEffect(() => {
-    setVideoLoadFailed(false);
-  }, [videoSrc]);
+  const videoLoadFailed = failedVideoSrc === videoSrc;
 
-  // Initialize and update default prompt when selections change
-  useEffect(() => {
-    const basePersona = INFLUENCER_DB[niche]?.[style]?.name || "AI Influencer";
-    const promptText = `Ultra-detailed ${style.toLowerCase()} portrait and dynamic pose of virtual influencer ${basePersona} for ${platform}, ${niche.toLowerCase()} niche. Volumetric lighting, sharp facial topology, hyper-realistic textures, natural skin pores, 8k resolution cinematic look.`;
-    setUserPrompt(promptText);
-  }, [niche, style, platform]);
+  /**
+   * Changing niche, style or platform updates everything that depends on them
+   * right here in the click handler (instead of in useEffects):
+   * a new default prompt, the preset profile, and the old video is cleared.
+   */
+  const changeSelection = (next: { niche?: Niche; style?: Style; platform?: Platform }) => {
+    const n = next.niche ?? niche;
+    const s = next.style ?? style;
+    const p = next.platform ?? platform;
+    setNiche(n);
+    setStyle(s);
+    setPlatform(p);
+    setUserPrompt(buildDefaultPrompt(n, s, p));
+    if (next.niche || next.style) {
+      setProfile(INFLUENCER_DB[n][s]);
+      // A generated video belongs to the old niche/style
+      setGeneratedVideoUrl(null);
+    }
+  };
 
-  // Load API key from localStorage if available
+  const changeMediaType = (type: MediaType) => {
+    setMediaType(type);
+    // The video model supports 9:16 and 16:9 only
+    if (type === "video" && aspectRatio === "1:1") setAspectRatio("9:16");
+  };
+
+  // Load the saved API key once in the browser. localStorage doesn't exist on the
+  // server, so this must run after the first render (an effect is the right place).
   useEffect(() => {
     const savedKey = localStorage.getItem("gemini_api_key");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time sync from localStorage
     if (savedKey) setApiKey(savedKey);
   }, []);
 
@@ -331,9 +352,9 @@ export default function InteractiveInfluencerGenerator() {
         setIsLiveGeminiOutput(false);
         if (data.isSimulated) {
           setNotification({
-            text: data.isMock
-              ? data.message
-              : "Demo Preview: Set your GEMINI_API_KEY to generate real videos. Showing a sample preview.",
+            text:
+              data.message ||
+              "Demo Preview: Set your GEMINI_API_KEY to generate real videos. Showing a sample preview.",
             type: "info",
           });
         } else {
@@ -343,13 +364,15 @@ export default function InteractiveInfluencerGenerator() {
           });
         }
       }
-    } catch (err: any) {
+    } catch (err) {
+      // Anything can be thrown, so turn it into an Error before reading .message / .name
+      const error = err instanceof Error ? err : new Error(String(err));
       // console.warn: handled here with a fallback preview (console.error opens the dev overlay)
-      console.warn("Gemini video generation failed:", err?.message || err);
+      console.warn("Gemini video generation failed:", error.message);
       setGeneratedVideoUrl(null);
       setNotification({
         text:
-          err?.name === "TimeoutError"
+          error.name === "TimeoutError"
             ? "Video generation took longer than 5 minutes and was stopped. Try a shorter video."
             : "Error: Couldn't reach the video generator. Showing a sample preview.",
         type: "error",
@@ -408,9 +431,7 @@ export default function InteractiveInfluencerGenerator() {
       // Handle Simulated/Fallback mode
       if (data.isSimulated) {
         setNotification({
-          text: data.isMock
-            ? data.message
-            : "Demo Preview: Set your GEMINI_API_KEY to trigger live generations.",
+          text: data.message || "Demo Preview: Set your GEMINI_API_KEY to trigger live generations.",
           type: "info",
         });
         const currentPreset = INFLUENCER_DB[niche][style];
@@ -439,14 +460,15 @@ export default function InteractiveInfluencerGenerator() {
           postCaption: `Synthesized with Gemini. ${preset.postCaption}`,
         });
       }, 500);
-    } catch (err: any) {
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
       clearInterval(progressInterval);
       setIsGenerating(false);
       // console.warn, not console.error: this failure is handled below (preview image +
       // notification), and console.error would open the Next.js dev error overlay
-      console.warn("Gemini generation failed:", err?.message || err);
+      console.warn("Gemini generation failed:", error.message);
       setNotification({
-        text: `Error: ${err.message || "Failed to connect to Gemini API."} Using high-resolution preview.`,
+        text: `Error: ${error.message || "Failed to connect to Gemini API."} Using high-resolution preview.`,
         type: "error",
       });
       setProfile(INFLUENCER_DB[niche][style]);
@@ -456,8 +478,8 @@ export default function InteractiveInfluencerGenerator() {
   return (
     <section id="demo" className="py-24 relative overflow-hidden bg-black/40">
       {/* Background decoration elements */}
-      <div className="absolute top-1/2 left-1/4 -translate-y-1/2 -translate-x-1/2 w-[380px] h-[380px] bg-purple-600/10 rounded-full blur-[90px] pointer-events-none" />
-      <div className="absolute top-1/3 right-10 w-[480px] h-[480px] bg-pink-600/10 rounded-full blur-[110px] pointer-events-none" />
+      <div className="absolute top-1/2 left-1/4 -translate-y-1/2 -translate-x-1/2 w-95 h-95 bg-purple-600/10 rounded-full blur-[90px] pointer-events-none" />
+      <div className="absolute top-1/3 right-10 w-120 h-120 bg-pink-600/10 rounded-full blur-[110px] pointer-events-none" />
 
       <div className="max-w-7xl mx-auto px-6 relative z-10">
         <div className="text-center max-w-3xl mx-auto mb-14">
@@ -467,7 +489,7 @@ export default function InteractiveInfluencerGenerator() {
           </div>
           <h2 className="text-4xl md:text-5xl font-extrabold tracking-tight text-white mb-5">
             Synthesize Influencers with{" "}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-fuchsia-400 to-pink-500">
+            <span className="text-transparent bg-clip-text bg-linear-to-r from-purple-400 via-fuchsia-400 to-pink-500">
               Google Gemini
             </span>
           </h2>
@@ -519,10 +541,7 @@ export default function InteractiveInfluencerGenerator() {
                     <button
                       key={n}
                       onClick={() => {
-                        if (!isGenerating) {
-                          setNiche(n);
-                          setProfile(INFLUENCER_DB[n][style]);
-                        }
+                        if (!isGenerating) changeSelection({ niche: n });
                       }}
                       disabled={isGenerating}
                       className={`py-2.5 px-3 rounded-xl border text-xs font-semibold transition-all duration-200 cursor-pointer text-left flex items-center justify-between ${
@@ -552,10 +571,7 @@ export default function InteractiveInfluencerGenerator() {
                     <button
                       key={s}
                       onClick={() => {
-                        if (!isGenerating) {
-                          setStyle(s);
-                          setProfile(INFLUENCER_DB[niche][s]);
-                        }
+                        if (!isGenerating) changeSelection({ style: s });
                       }}
                       disabled={isGenerating}
                       className={`py-2.5 px-2 rounded-xl border text-xs font-semibold transition-all duration-200 cursor-pointer text-center ${
@@ -587,7 +603,7 @@ export default function InteractiveInfluencerGenerator() {
                       return (
                         <button
                           key={p.id}
-                          onClick={() => !isGenerating && setPlatform(p.id)}
+                          onClick={() => !isGenerating && changeSelection({ platform: p.id })}
                           disabled={isGenerating}
                           className={`flex-1 py-2 rounded-xl border text-xs flex items-center justify-center transition-all cursor-pointer ${
                             platform === p.id
@@ -733,7 +749,7 @@ export default function InteractiveInfluencerGenerator() {
               <button
                 onClick={handleGenerate}
                 disabled={isGenerating}
-                className="w-full relative py-4 px-6 rounded-2xl bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 hover:from-purple-500 hover:via-fuchsia-500 hover:to-pink-500 active:scale-[0.99] text-white font-bold transition-all duration-300 shadow-[0_4px_25px_rgba(168,85,247,0.35)] hover:shadow-[0_4px_35px_rgba(168,85,247,0.6)] flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed group overflow-hidden"
+                className="w-full relative py-4 px-6 rounded-2xl bg-linear-to-r from-purple-600 via-fuchsia-600 to-pink-600 hover:from-purple-500 hover:via-fuchsia-500 hover:to-pink-500 active:scale-[0.99] text-white font-bold transition-all duration-300 shadow-[0_4px_25px_rgba(168,85,247,0.35)] hover:shadow-[0_4px_35px_rgba(168,85,247,0.6)] flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed group overflow-hidden"
               >
                 <div className="absolute inset-0 w-1/2 h-full bg-white/15 skew-x-[-25deg] -translate-x-full group-hover:translate-x-[300%] transition-transform duration-1000 ease-out" />
                 <Sparkles size={20} className={isGenerating ? "animate-spin text-white" : "animate-bounce text-yellow-300"} />
@@ -758,7 +774,7 @@ export default function InteractiveInfluencerGenerator() {
           </div>
 
           {/* Generator Render Output Preview Panel */}
-          <div className="lg:col-span-7 glass-panel rounded-3xl border-slate-800 flex flex-col overflow-hidden relative min-h-[600px]">
+          <div className="lg:col-span-7 glass-panel rounded-3xl border-slate-800 flex flex-col overflow-hidden relative min-h-150">
             {/* Generating Overlay Modal */}
             {isGenerating && (
               <div className="absolute inset-0 bg-slate-950/90 backdrop-blur-md z-30 flex flex-col items-center justify-center p-8 text-center animate-fadeIn">
@@ -781,7 +797,7 @@ export default function InteractiveInfluencerGenerator() {
                   </div>
                   <div className="w-72 h-3 bg-slate-900 rounded-full overflow-hidden mx-auto border border-slate-800 p-0.5">
                     <div
-                      className="h-full bg-gradient-to-r from-purple-500 via-fuchsia-500 to-pink-500 transition-all duration-300 rounded-full shadow-lg shadow-purple-500/50"
+                      className="h-full bg-linear-to-r from-purple-500 via-fuchsia-500 to-pink-500 transition-all duration-300 rounded-full shadow-lg shadow-purple-500/50"
                       style={{ width: `${progress}%` }}
                     />
                   </div>
@@ -818,7 +834,7 @@ export default function InteractiveInfluencerGenerator() {
                   <button
                     key={m.id}
                     type="button"
-                    onClick={() => !isGenerating && setMediaType(m.id)}
+                    onClick={() => !isGenerating && changeMediaType(m.id)}
                     disabled={isGenerating}
                     className={`px-3 py-1.5 rounded-lg font-semibold transition-all cursor-pointer ${
                       mediaType === m.id
@@ -838,8 +854,7 @@ export default function InteractiveInfluencerGenerator() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-slate-950/40 border border-slate-800/80">
                 <div className="flex items-center gap-3">
                   <div className="relative">
-                    <div className="absolute -inset-0.5 bg-gradient-to-r from-purple-500 to-pink-500 rounded-full blur-[4px]" />
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <div className="absolute -inset-0.5 bg-linear-to-r from-purple-500 to-pink-500 rounded-full blur-[4px]" />
                     <img
                       src={profile.avatarUrl}
                       alt={profile.name}
@@ -876,7 +891,7 @@ export default function InteractiveInfluencerGenerator() {
 
               {/* Main Media Showcase (Image or Video) */}
               <div className="flex-1 flex flex-col justify-center">
-                <div className="relative rounded-2xl overflow-hidden aspect-[4/5] max-h-[460px] bg-slate-900 border border-purple-500/30 group shadow-2xl mx-auto w-full">
+                <div className="relative rounded-2xl overflow-hidden aspect-4/5 max-h-115 bg-slate-900 border border-purple-500/30 group shadow-2xl mx-auto w-full">
                   {mediaType === "video" && videoSrc && !videoLoadFailed ? (
                     <video
                       key={videoSrc}
@@ -887,18 +902,17 @@ export default function InteractiveInfluencerGenerator() {
                       muted
                       playsInline
                       controls
-                      onError={() => setVideoLoadFailed(true)}
+                      onError={() => setFailedVideoSrc(videoSrc)}
                       className="w-full h-full object-contain bg-black"
                     />
                   ) : (
-                    /* eslint-disable-next-line @next/next/no-img-element */
                     <img
                       src={profile.imageUrl}
                       alt="Gemini Generated Influencer Image"
                       className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                     />
                   )}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent pointer-events-none" />
+                  <div className="absolute inset-0 bg-linear-to-t from-black/90 via-black/20 to-transparent pointer-events-none" />
 
                   {/* Top badging */}
                   <div className="absolute top-4 left-4 flex gap-2">

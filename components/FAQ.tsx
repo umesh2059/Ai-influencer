@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import { Sparkles } from "./Icons";
 
 interface FAQItem {
   question: string;
@@ -41,7 +40,7 @@ export default function FAQ() {
   return (
     <section id="faq" className="py-24 relative overflow-hidden bg-black/40">
       {/* Decors */}
-      <div className="absolute top-1/2 left-10 w-[250px] h-[250px] bg-blue-600/5 rounded-full blur-[80px] pointer-events-none" />
+      <div className="absolute top-1/2 left-10 w-62.5 h-62.5 bg-blue-600/5 rounded-full blur-[80px] pointer-events-none" />
 
       <div className="max-w-4xl mx-auto px-6 relative z-10">
         <div className="text-center mb-16 space-y-4">
@@ -76,7 +75,7 @@ export default function FAQ() {
                 </button>
                 <div
                   className={`transition-all duration-300 ease-in-out ${
-                    isOpen ? "max-h-[300px] border-t border-slate-900 px-6 py-4 opacity-100" : "max-h-0 opacity-0 pointer-events-none"
+                    isOpen ? "max-h-75 border-t border-slate-900 px-6 py-4 opacity-100" : "max-h-0 opacity-0 pointer-events-none"
                   }`}
                 >
                   <p className="text-xs md:text-sm text-slate-400 leading-relaxed">

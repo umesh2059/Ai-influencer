@@ -247,7 +247,7 @@ export default function PostSchedulerSimulator() {
 
   return (
     <section id="scheduler" className="py-24 relative bg-black/20">
-      <div className="absolute top-1/4 right-1/3 w-[300px] h-[300px] bg-blue-600/10 rounded-full blur-[80px] pointer-events-none" />
+      <div className="absolute top-1/4 right-1/3 w-75 h-75 bg-blue-600/10 rounded-full blur-[80px] pointer-events-none" />
       
       <div className="max-w-7xl mx-auto px-6 relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
@@ -259,7 +259,7 @@ export default function PostSchedulerSimulator() {
             </div>
             <h2 className="text-4xl md:text-5xl font-bold tracking-tight text-white leading-tight">
               Hands-Off Scheduling. <br />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-500">Maximum Virality.</span>
+              <span className="text-transparent bg-clip-text bg-linear-to-r from-blue-400 to-indigo-500">Maximum Virality.</span>
             </h2>
             <p className="text-slate-400 text-lg leading-relaxed">
               Once generated, your AI Influencer doesn&apos;t sleep. Our smart scheduler automatically posts content, selects tags, drafts copy, and schedules posts for times when engagement peaks.
@@ -335,8 +335,7 @@ export default function PostSchedulerSimulator() {
                 >
                   <div className="flex items-start gap-3.5">
                     {/* Media thumbnail */}
-                    <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex-shrink-0">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-slate-950 border border-slate-800 shrink-0">
                       <img
                         src={post.thumbnailUrl}
                         alt="Media Thumbnail"
@@ -355,7 +354,7 @@ export default function PostSchedulerSimulator() {
                         </span>
                         <span className="text-xs text-slate-400 font-semibold">{post.platform}</span>
                       </div>
-                      <p className="text-xs text-slate-200 line-clamp-1 max-w-[280px] md:max-w-[340px]">
+                      <p className="text-xs text-slate-200 line-clamp-1 max-w-70 md:max-w-85">
                         {post.content}
                       </p>
                     </div>
@@ -394,7 +393,7 @@ export default function PostSchedulerSimulator() {
             {/* Simulator action and Console Logger */}
             <div className="p-6 border-t border-slate-800/80 bg-slate-950/40 flex flex-col md:flex-row items-stretch gap-6">
               {/* Console Logs */}
-              <div className="flex-1 p-4 rounded-xl bg-black border border-slate-900 font-mono text-[10px] text-slate-400 space-y-1 h-[90px] overflow-y-auto">
+              <div className="flex-1 p-4 rounded-xl bg-black border border-slate-900 font-mono text-[10px] text-slate-400 space-y-1 h-22.5 overflow-y-auto">
                 <p className="text-blue-500 font-semibold mb-1">=== AUTO SCHEDULER SYSTEM LOG ===</p>
                 {consoleLogs.slice(-4).map((log, index) => (
                   <p key={index} className="truncate">
@@ -404,11 +403,11 @@ export default function PostSchedulerSimulator() {
               </div>
 
               {/* Action Button */}
-              <div className="flex flex-col justify-center flex-shrink-0 md:w-[220px]">
+              <div className="flex flex-col justify-center shrink-0 md:w-55">
                 <button
                   onClick={handleTriggerAutoPost}
                   disabled={isTriggering}
-                  className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold text-sm transition-all duration-300 shadow-[0_4px_20px_rgba(59,130,246,0.25)] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed group overflow-hidden relative"
+                  className="w-full py-3.5 px-5 rounded-2xl bg-linear-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold text-sm transition-all duration-300 shadow-[0_4px_20px_rgba(59,130,246,0.25)] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed group overflow-hidden relative"
                 >
                   <Sparkles size={14} className={isTriggering ? "animate-spin" : ""} />
                   {isTriggering ? "Publishing..." : "Trigger Auto-Post Run"}

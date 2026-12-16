@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { Sparkles, Check, Zap } from "./Icons";
+import React, { useState, useEffect, useCallback } from "react";
+import { Sparkles } from "./Icons";
 
 // Define inline SVGs for missing icons to ensure the component is self-contained
 const Trash = ({ size = 16, className = "" }) => (
@@ -92,6 +92,16 @@ interface Post {
   created_at: string;
 }
 
+/** A row from the "posts" table joined with its model (Supabase select below) */
+interface DbPostRow {
+  id: string;
+  caption: string;
+  image_url: string;
+  platform: string;
+  created_at: string;
+  models: { name?: string; portrait_url?: string } | null;
+}
+
 interface InfluencerStudioProps {
   userId: string;
   credits: number;
@@ -177,21 +187,11 @@ export default function InfluencerStudio({ userId, credits, onUpdateCredits, isD
   const [previewPortrait, setPreviewPortrait] = useState<string | null>(null);
   const [previewBody, setPreviewBody] = useState<string | null>(null);
 
-  // Dynamic Prompt Builder
-  const [dynamicPrompt, setDynamicPrompt] = useState("");
+  // Dynamic Prompt Builder: calculated from the form fields on every render (no state needed)
+  const dynamicPrompt = `A premium Dribbble-style studio portrait and full-body photograph of a beautiful ${ageRange.toLowerCase()} ${gender.toLowerCase()} influencer named ${modelName || "Model"}. Features: ${bodyType.toLowerCase()} build, ${skinTone.toLowerCase()} skin tone, ${hairStyle.toLowerCase()} hair, and stunning ${eyeColor.toLowerCase()} eyes. Wearing highly detailed ${vibe.toLowerCase()} outfit. Masterpiece, volumetric lighting, photorealistic 8k resolution.`;
 
-  useEffect(() => {
-    const prompt = `A premium Dribbble-style studio portrait and full-body photograph of a beautiful ${ageRange.toLowerCase()} ${gender.toLowerCase()} influencer named ${modelName || "Model"}. Features: ${bodyType.toLowerCase()} build, ${skinTone.toLowerCase()} skin tone, ${hairStyle.toLowerCase()} hair, and stunning ${eyeColor.toLowerCase()} eyes. Wearing highly detailed ${vibe.toLowerCase()} outfit. Masterpiece, volumetric lighting, photorealistic 8k resolution.`;
-    setDynamicPrompt(prompt);
-  }, [modelName, gender, bodyType, skinTone, ageRange, hairStyle, eyeColor, vibe]);
-
-  // Load existing data
-  useEffect(() => {
-    fetchUserData();
-  }, [userId]);
-
-  const fetchUserData = async () => {
-    setIsLoadingLists(true);
+  // isLoadingLists already starts as true, so it's only switched off at the end
+  const fetchUserData = useCallback(async () => {
     const supabase = createClient();
     
     let loadedModels: Model[] = [];
@@ -210,7 +210,7 @@ export default function InfluencerStudio({ userId, credits, onUpdateCredits, isD
       } else {
         throw new Error("Failed to load models from DB");
       }
-    } catch (e) {
+    } catch {
       // Fallback to local storage
       const localModels = localStorage.getItem(`ai_models_${userId}`);
       if (localModels) {
@@ -237,7 +237,7 @@ export default function InfluencerStudio({ userId, credits, onUpdateCredits, isD
         .order("created_at", { ascending: false });
 
       if (!dbError && dbPosts) {
-        loadedPosts = dbPosts.map((p: any) => ({
+        loadedPosts = (dbPosts as unknown as DbPostRow[]).map((p) => ({
           id: p.id,
           caption: p.caption,
           image_url: p.image_url,
@@ -249,7 +249,7 @@ export default function InfluencerStudio({ userId, credits, onUpdateCredits, isD
       } else {
         throw new Error("Failed to load posts from DB");
       }
-    } catch (e) {
+    } catch {
       // Fallback to local storage
       const localPosts = localStorage.getItem(`ai_posts_${userId}`);
       if (localPosts) {
@@ -260,7 +260,14 @@ export default function InfluencerStudio({ userId, credits, onUpdateCredits, isD
     setModels(loadedModels);
     setPosts(loadedPosts);
     setIsLoadingLists(false);
-  };
+  }, [userId]);
+
+  // Load existing data (again whenever the user changes)
+  useEffect(() => {
+    // Fetching data from Supabase is a normal job for an effect; the state is set after the fetch
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    fetchUserData();
+  }, [fetchUserData]);
 
   // Create Model Handler
   const handleCreateModel = async () => {
@@ -371,7 +378,7 @@ export default function InfluencerStudio({ userId, credits, onUpdateCredits, isD
         
         // Also deduct in db
         await supabase.from("profiles").update({ credits: newCredits }).eq("id", userId);
-      } catch (dbErr) {
+      } catch {
         // Local persistence fallback
         const updatedLocalModels = [newModel, ...models];
         localStorage.setItem(`ai_models_${userId}`, JSON.stringify(updatedLocalModels));
@@ -390,7 +397,7 @@ export default function InfluencerStudio({ userId, credits, onUpdateCredits, isD
     try {
       const { error } = await supabase.from("models").delete().eq("id", id);
       if (error) throw error;
-    } catch (e) {
+    } catch {
       // Local storage edit
       const updatedModels = models.filter(m => m.id !== id);
       localStorage.setItem(`ai_models_${userId}`, JSON.stringify(updatedModels));
@@ -435,7 +442,7 @@ export default function InfluencerStudio({ userId, credits, onUpdateCredits, isD
           platform: newPost.platform
         });
         if (error) throw error;
-      } catch (dbErr) {
+      } catch {
         // Fallback local storage
         const updatedLocalPosts = [newPost, ...posts];
         localStorage.setItem(`ai_posts_${userId}`, JSON.stringify(updatedLocalPosts));
@@ -608,7 +615,7 @@ export default function InfluencerStudio({ userId, credits, onUpdateCredits, isD
                           <span className="text-[9px] text-slate-500 block">{post.platform} • {new Date(post.created_at).toLocaleDateString()}</span>
                         </div>
                       </div>
-                      <div className="relative rounded-xl overflow-hidden aspect-[4/5] bg-slate-900 border border-slate-900">
+                      <div className="relative rounded-xl overflow-hidden aspect-4/5 bg-slate-900 border border-slate-900">
                         <img src={post.image_url} alt="" className="w-full h-full object-cover" />
                       </div>
                       <p className="text-[11px] text-slate-300 leading-relaxed line-clamp-2">
@@ -852,7 +859,7 @@ export default function InfluencerStudio({ userId, credits, onUpdateCredits, isD
               <button
                 onClick={handleCreateModel}
                 disabled={isGenerating}
-                className="w-full relative py-4 px-6 rounded-2xl bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 hover:from-purple-500 hover:via-fuchsia-500 hover:to-pink-500 text-white font-semibold transition-all duration-300 shadow-[0_4px_25px_rgba(168,85,247,0.3)] hover:shadow-[0_4px_30px_rgba(168,85,247,0.5)] flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed group overflow-hidden"
+                className="w-full relative py-4 px-6 rounded-2xl bg-linear-to-r from-purple-600 via-fuchsia-600 to-pink-600 hover:from-purple-500 hover:via-fuchsia-500 hover:to-pink-500 text-white font-semibold transition-all duration-300 shadow-[0_4px_25px_rgba(168,85,247,0.3)] hover:shadow-[0_4px_30px_rgba(168,85,247,0.5)] flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed group overflow-hidden"
               >
                 <div className="absolute inset-0 w-1/2 h-full bg-white/10 skew-x-[-25deg] -translate-x-full group-hover:translate-x-[300%] transition-transform duration-1000 ease-out" />
                 <Sparkles size={18} className={isGenerating ? "animate-spin" : "animate-bounce"} />
@@ -862,7 +869,7 @@ export default function InfluencerStudio({ userId, credits, onUpdateCredits, isD
           </div>
 
           {/* Dribbble Preview Column */}
-          <div className="lg:col-span-5 bg-slate-950/40 border border-slate-900/80 rounded-3xl p-6 md:p-8 flex flex-col justify-between relative overflow-hidden min-h-[500px]">
+          <div className="lg:col-span-5 bg-slate-950/40 border border-slate-900/80 rounded-3xl p-6 md:p-8 flex flex-col justify-between relative overflow-hidden min-h-125">
             {isGenerating && (
               <div className="absolute inset-0 bg-slate-950/95 backdrop-blur-md z-20 flex flex-col items-center justify-center p-8">
                 <div className="relative w-24 h-24 mb-6">
@@ -876,7 +883,7 @@ export default function InfluencerStudio({ userId, credits, onUpdateCredits, isD
                   <h4 className="text-base font-bold text-white">Synthesizing {modelName || "AI Persona"}</h4>
                   <div className="w-48 h-2 bg-slate-800 rounded-full overflow-hidden mx-auto">
                     <div 
-                      className="h-full bg-gradient-to-r from-purple-500 via-fuchsia-500 to-pink-500 transition-all duration-100 rounded-full"
+                      className="h-full bg-linear-to-r from-purple-500 via-fuchsia-500 to-pink-500 transition-all duration-100 rounded-full"
                       style={{ width: `${progress}%` }}
                     />
                   </div>
@@ -901,9 +908,9 @@ export default function InfluencerStudio({ userId, credits, onUpdateCredits, isD
                   {/* Portrait Column */}
                   <div className="space-y-2">
                     <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block text-center">Portrait Focus</span>
-                    <div className="relative rounded-2xl overflow-hidden aspect-[3/4] border border-slate-850 group">
+                    <div className="relative rounded-2xl overflow-hidden aspect-3/4 border border-slate-850 group">
                       <img src={previewPortrait} alt="Portrait focus" className="w-full h-full object-cover" />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent flex items-end p-3">
+                      <div className="absolute inset-0 bg-linear-to-t from-black/60 to-transparent flex items-end p-3">
                         <span className="text-[10px] text-white font-semibold">Face Consistency Detail</span>
                       </div>
                     </div>
@@ -912,9 +919,9 @@ export default function InfluencerStudio({ userId, credits, onUpdateCredits, isD
                   {/* Full Body Column */}
                   <div className="space-y-2">
                     <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block text-center">Full Body Outfit</span>
-                    <div className="relative rounded-2xl overflow-hidden aspect-[3/4] border border-slate-850 group">
+                    <div className="relative rounded-2xl overflow-hidden aspect-3/4 border border-slate-850 group">
                       <img src={previewBody} alt="Full Body outfit" className="w-full h-full object-cover" />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent flex items-end p-3">
+                      <div className="absolute inset-0 bg-linear-to-t from-black/60 to-transparent flex items-end p-3">
                         <span className="text-[10px] text-white font-semibold">{vibe.split(" / ")[0]} Clothing</span>
                       </div>
                     </div>
@@ -924,7 +931,7 @@ export default function InfluencerStudio({ userId, credits, onUpdateCredits, isD
                 <div className="flex-1 flex flex-col items-center justify-center text-center p-8 border border-dashed border-slate-850 rounded-2xl my-4">
                   <ImageIcon size={42} className="text-slate-700 mb-3" />
                   <p className="text-sm font-semibold text-slate-400">No generated influencer yet</p>
-                  <p className="text-xs text-slate-500 mt-1 max-w-[200px] mx-auto">
+                  <p className="text-xs text-slate-500 mt-1 max-w-50 mx-auto">
                     Fill out the traits on the left and click Generate to see the consistent portraits.
                   </p>
                 </div>
@@ -1003,7 +1010,7 @@ export default function InfluencerStudio({ userId, credits, onUpdateCredits, isD
           <button
             onClick={handleCreatePost}
             disabled={isCreatingPost}
-            className="w-full relative py-3.5 px-6 rounded-2xl bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white font-semibold transition-all duration-300 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            className="w-full relative py-3.5 px-6 rounded-2xl bg-linear-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white font-semibold transition-all duration-300 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
             <Send size={16} className={isCreatingPost ? "animate-spin" : ""} />
             {isCreatingPost ? "Creating Post..." : "Generate and Deploy Post"}

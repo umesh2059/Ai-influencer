@@ -39,7 +39,7 @@ export async function GET(request: Request) {
             .from("profiles")
             .update({ credits: 300 })
             .eq("id", data.user.id);
-        } catch (e) {
+        } catch {
           // Column may not exist
         }
       }

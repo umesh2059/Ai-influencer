@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateGeminiVideo, GeminiVideoError, GeminiVideoRequest } from "@/lib/gemini-video";
 import { isQuotaError } from "@/lib/gemini";
-import { isMockMode, mockDelay, MOCK_VIDEO_MESSAGE } from "@/lib/mock-generation";
+import {
+  isMockMode,
+  mockDelay,
+  MOCK_VIDEO_MESSAGE,
+  QUOTA_FALLBACK_VIDEO_MESSAGE,
+} from "@/lib/mock-generation";
 
 export const runtime = "nodejs";
 // Video generation can take a few minutes (only enforced on hosts like Vercel)
@@ -62,20 +67,21 @@ export async function POST(req: NextRequest) {
         "X-Gemini-Model": video.model,
       },
     });
-  } catch (err: any) {
-    const message: string = err?.message || "";
+  } catch (err) {
+    const error = err instanceof Error ? err : new Error(String(err));
+    const message = error.message;
     const status = err instanceof GeminiVideoError ? err.status : 500;
 
     if (status === 429 || isQuotaError(message)) {
-      console.warn("Gemini video quota exceeded:", message.split("\n")[0]);
-      return NextResponse.json(
-        {
-          error:
-            "Your Gemini API key has no video-generation quota left. Enable billing in Google AI Studio or use a different key.",
-          code: "QUOTA_EXCEEDED",
-        },
-        { status: 429 }
-      );
+      // Gemini was tried but the quota is used up: answer like a sample preview,
+      // so the page plays its sample clip with a "quota is used up" notice
+      console.warn("Gemini video quota exceeded, showing a sample preview:", message.split("\n")[0]);
+      return NextResponse.json({
+        isSimulated: true,
+        isFallback: true,
+        code: "QUOTA_EXCEEDED",
+        message: QUOTA_FALLBACK_VIDEO_MESSAGE,
+      });
     }
 
     if (status === 404) {
@@ -85,7 +91,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (err?.name === "TimeoutError") {
+    if (error.name === "TimeoutError") {
       return NextResponse.json(
         { error: "Video generation took too long and was stopped. Try a shorter video.", code: "TIMEOUT" },
         { status: 504 }

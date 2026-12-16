@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense, useState, useEffect } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/AuthProvider";
@@ -12,10 +13,15 @@ function SignInContent() {
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const searchParams = useSearchParams();
+  // An OAuth failure comes back as ?error=auth_callback_error; read it once as the starting value
+  const [error, setError] = useState<string | null>(() =>
+    searchParams.get("error") === "auth_callback_error"
+      ? "OAuth authentication failed. Please try again or use email sign-in / demo access."
+      : null
+  );
   const [message, setMessage] = useState<string | null>(null);
   const router = useRouter();
-  const searchParams = useSearchParams();
   const { user, loading: authLoading, signInDemo } = useAuth();
 
   // If user is already logged in, redirect to dashboard
@@ -24,14 +30,6 @@ function SignInContent() {
       router.push("/dashboard");
     }
   }, [user, authLoading, router]);
-
-  // Check for error params from OAuth callback
-  useEffect(() => {
-    const errorParam = searchParams.get("error");
-    if (errorParam === "auth_callback_error") {
-      setError("OAuth authentication failed. Please try again or use email sign-in / demo access.");
-    }
-  }, [searchParams]);
 
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,7 +78,7 @@ function SignInContent() {
           if (errMsg.includes("already registered") || errMsg.includes("user already exists")) {
             setError("An account with this email already exists. Please sign in below!");
             setMode("signin");
-          } else if (errMsg.includes("rate limit") || (signUpError as any).status === 429) {
+          } else if (errMsg.includes("rate limit") || signUpError.status === 429) {
             setError(
               "⚠️ Supabase email rate limit reached (free tier allows max 3-4 emails/hr). In your Supabase Dashboard ➔ Authentication ➔ Providers ➔ Email, turn OFF 'Confirm email' so anyone can sign up instantly without rate limits! You can also use 'Instant Demo Access' below."
             );
@@ -118,8 +116,8 @@ function SignInContent() {
             setMode("signin");
           }
         }
-      } catch (err: any) {
-        setError(err?.message || "An unexpected error occurred during sign up.");
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "An unexpected error occurred during sign up.");
       }
     } else {
       try {
@@ -146,8 +144,8 @@ function SignInContent() {
           router.refresh();
           return;
         }
-      } catch (err: any) {
-        setError(err?.message || "An unexpected error occurred during sign in.");
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "An unexpected error occurred during sign in.");
       }
     }
 
@@ -171,8 +169,8 @@ function SignInContent() {
         setError(error.message);
         setLoading(false);
       }
-    } catch (err: any) {
-      setError(err?.message || "Failed to initialize Google Sign-In.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to initialize Google Sign-In.");
       setLoading(false);
     }
   };
@@ -194,9 +192,9 @@ function SignInContent() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#030014] relative overflow-hidden px-4 py-12">
       {/* Ambient background glows */}
-      <div className="absolute top-1/4 left-1/3 w-[500px] h-[500px] bg-purple-600/8 rounded-full blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/3 w-[400px] h-[400px] bg-pink-600/8 rounded-full blur-[100px] pointer-events-none" />
-      <div className="absolute top-10 right-10 w-[300px] h-[300px] bg-blue-600/5 rounded-full blur-[80px] pointer-events-none" />
+      <div className="absolute top-1/4 left-1/3 w-125 h-125 bg-purple-600/8 rounded-full blur-[120px] pointer-events-none" />
+      <div className="absolute bottom-1/4 right-1/3 w-100 h-100 bg-pink-600/8 rounded-full blur-[100px] pointer-events-none" />
+      <div className="absolute top-10 right-10 w-75 h-75 bg-blue-600/5 rounded-full blur-[80px] pointer-events-none" />
 
       {/* Grid pattern */}
       <div className="absolute inset-0 bg-grid-pattern opacity-30 pointer-events-none" />
@@ -205,15 +203,15 @@ function SignInContent() {
       <div className="relative z-10 w-full max-w-md">
         {/* Brand Logo */}
         <div className="text-center mb-6">
-          <a href="/" className="inline-flex items-center gap-2 group">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-purple-600 to-pink-600 flex items-center justify-center text-white shadow-lg shadow-purple-600/30 group-hover:scale-105 transition-transform duration-300">
+          <Link href="/" className="inline-flex items-center gap-2 group">
+            <div className="w-10 h-10 rounded-xl bg-linear-to-tr from-purple-600 to-pink-600 flex items-center justify-center text-white shadow-lg shadow-purple-600/30 group-hover:scale-105 transition-transform duration-300">
               <Sparkles size={20} className="fill-white/10" />
             </div>
             <span className="font-bold text-2xl tracking-tight text-white group-hover:text-purple-300 transition-colors duration-300">
               Influencer
               <span className="text-purple-500 font-extrabold">.AI</span>
             </span>
-          </a>
+          </Link>
         </div>
 
         {/* Auth Card */}
@@ -222,7 +220,7 @@ function SignInContent() {
           <button
             type="button"
             onClick={handleDemoAccess}
-            className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-purple-900/40 via-pink-900/30 to-purple-900/40 border border-purple-500/40 hover:border-purple-400 text-purple-200 hover:text-white font-semibold text-sm transition-all duration-300 flex items-center justify-center gap-2.5 shadow-lg shadow-purple-950/40 hover:shadow-purple-900/60 mb-6 group cursor-pointer"
+            className="w-full py-3.5 px-4 rounded-2xl bg-linear-to-r from-purple-900/40 via-pink-900/30 to-purple-900/40 border border-purple-500/40 hover:border-purple-400 text-purple-200 hover:text-white font-semibold text-sm transition-all duration-300 flex items-center justify-center gap-2.5 shadow-lg shadow-purple-950/40 hover:shadow-purple-900/60 mb-6 group cursor-pointer"
           >
             <span className="text-base group-hover:scale-110 transition-transform">🚀</span>
             <span>
@@ -244,7 +242,7 @@ function SignInContent() {
               }}
               className={`flex-1 py-2.5 rounded-xl text-xs font-bold transition-all duration-300 cursor-pointer ${
                 mode === "signin"
-                  ? "bg-gradient-to-r from-purple-600 to-pink-600 text-white shadow-md shadow-purple-900/30"
+                  ? "bg-linear-to-r from-purple-600 to-pink-600 text-white shadow-md shadow-purple-900/30"
                   : "text-slate-400 hover:text-white"
               }`}
             >
@@ -259,7 +257,7 @@ function SignInContent() {
               }}
               className={`flex-1 py-2.5 rounded-xl text-xs font-bold transition-all duration-300 cursor-pointer ${
                 mode === "signup"
-                  ? "bg-gradient-to-r from-purple-600 to-pink-600 text-white shadow-md shadow-purple-900/30"
+                  ? "bg-linear-to-r from-purple-600 to-pink-600 text-white shadow-md shadow-purple-900/30"
                   : "text-slate-400 hover:text-white"
               }`}
             >
@@ -393,7 +391,7 @@ function SignInContent() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-semibold text-sm transition-all duration-300 shadow-[0_4px_25px_rgba(168,85,247,0.3)] hover:shadow-[0_4px_30px_rgba(168,85,247,0.45)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="w-full py-3.5 px-6 rounded-2xl bg-linear-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-semibold text-sm transition-all duration-300 shadow-[0_4px_25px_rgba(168,85,247,0.3)] hover:shadow-[0_4px_30px_rgba(168,85,247,0.45)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               {loading ? (
                 <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -428,12 +426,12 @@ function SignInContent() {
 
         {/* Back to Home Link */}
         <div className="text-center mt-6">
-          <a
+          <Link
             href="/"
             className="text-xs text-slate-500 hover:text-slate-400 transition-colors inline-flex items-center gap-1.5"
           >
             ← Back to Home
-          </a>
+          </Link>
         </div>
       </div>
     </div>

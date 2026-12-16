@@ -21,7 +21,9 @@ For the overall architecture, see [PROJECT_DOCUMENTATION.md](PROJECT_DOCUMENTATI
 11. [Bug: Image generation stuck "forever" (Supabase auth deadlock)](#11-bug-image-generation-stuck-forever-supabase-auth-deadlock)
 12. [Bug: Red "Console Error" popup for Gemini quota errors](#12-bug-red-console-error-popup-for-gemini-quota-errors)
 13. [Feature: AI video generation (Image / Video switch)](#13-feature-ai-video-generation-image--video-switch)
-14. [Feature: Mock mode (dummy images/videos, no API quota used)](#14-feature-mock-mode-dummy-imagesvideos-no-api-quota-used)
+14. [Feature: Sample (dummy) data when the Gemini quota runs out](#14-feature-sample-dummy-data-when-the-gemini-quota-runs-out)
+15. [Cleanup: fixing every lint, TypeScript and build warning](#15-cleanup-fixing-every-lint-typescript-and-build-warning)
+16. [Bug: "components.ComponentMod.handler is not a function" (stale .next cache)](#16-bug-componentscomponentmodhandler-is-not-a-function-stale-next-cache)
 
 ---
 
@@ -735,75 +737,308 @@ else { const data = await response.json(); /* show the message */ }
 
 ---
 
-## 14. Feature: Mock mode (dummy images/videos, no API quota used)
+## 14. Feature: Sample (dummy) data when the Gemini quota runs out
 
 ### The problem
 
-The Gemini API key only allows a few generations. After 4–5 images the quota runs out and Google answers with a **429 / RESOURCE_EXHAUSTED** error. Real images need a paid plan. Until then we still want to build and demo the full flow (prompt → loading → result) without spending quota.
+The free Gemini API key allows only a few generations. After 4–5 images the quota runs out and Google answers with a **429 / RESOURCE_EXHAUSTED** error. Real images need a paid plan. Until then, the app should keep working instead of showing errors.
 
-### The solution: one switch in `.env`
+### What we want
 
-```env
-# true  = sample images/videos, Gemini is never called
-# false = real generation with GEMINI_API_KEY (needs a paid key)
-MOCK_GENERATION=true
-```
-
-After changing it, save `.env`. The dev server reloads env files on its own; if it doesn't, restart `npm run dev`.
+1. **Gemini first.** Every image/video request still goes to Gemini.
+2. **Sample data only when the quota is used up.** If Google says "quota exceeded", show a sample image/video with a clear message instead of an error.
+3. **Other errors stay visible.** A wrong API key, for example, is still shown as an error, so real problems aren't hidden.
 
 ### How it works
 
 ```
-Browser ──POST──▶ /api/gemini/generate ──▶ isMockMode()?
-                                            ├─ yes → wait 1.5s → return sample image (JSON)
-                                            └─ no  → call Gemini (old behaviour)
+Browser ──POST──▶ /api/gemini/generate
+                    │
+                    ├─ MOCK_GENERATION=true?  → sample image (Gemini skipped)       [optional dev switch]
+                    ├─ no API key?            → sample image ("No key set")
+                    └─ call Gemini
+                         ├─ success           → real image ✅
+                         ├─ quota used up     → sample image + "quota is used up" message
+                         └─ other error       → error (e.g. "API key not valid")
 
-Browser ──POST──▶ /api/gemini/video    ──▶ isMockMode()?
-                                            ├─ yes → wait 3s → { isSimulated, isMock, message }
-                                            │         (the page plays its built-in sample clip)
-                                            └─ no  → call Gemini Omni (old behaviour)
+/api/gemini/video works the same way; on quota errors the page plays its built-in sample clip.
 ```
 
-The mock response has **the same shape** as a real one (`imageGeneration.output[0].url`), so the pages didn't need to change how they read results. That's the key idea: **mock at the boundary, keep the contract the same.** When you switch to real mode, no frontend code changes.
+The sample response has **the same shape** as a real one (`imageGeneration.output[0].url`), so the pages read it the same way. When you add billing, real images simply come back with no code change. Key idea: **fall back at the boundary and keep the contract the same.**
 
-### New file: `lib/mock-generation.ts`
+### Files
 
-| Function | What it does |
+**New: `lib/mock-generation.ts`**
+
+| Function / constant | What it does |
 |---|---|
-| `isMockMode()` | `true` when `process.env.MOCK_GENERATION === "true"` |
-| `pickMockImage(prompt)` | Picks one of 12 Unsplash sample photos. It **hashes the prompt**, so the same prompt always gives the same image and different prompts give different ones (feels more real than one fixed picture). |
-| `mockDelay(ms)` | Fake wait so spinners and progress bars still animate like a real request. |
-| `MOCK_IMAGE_MESSAGE` / `MOCK_VIDEO_MESSAGE` | The notice shown to the user. |
+| `sampleImageResponse(prompt, message, extra)` | Builds a JSON response that looks like a real Gemini result, with a sample image. |
+| `pickMockImage(prompt)` | Picks one of 12 Unsplash sample photos. It **hashes the prompt**, so the same prompt always gives the same image and different prompts give different ones. |
+| `QUOTA_FALLBACK_IMAGE_MESSAGE` / `QUOTA_FALLBACK_VIDEO_MESSAGE` | "Your Gemini API quota is used up, so a sample … is shown." |
+| `isMockMode()`, `mockDelay()`, `MOCK_*_MESSAGE` | For the optional `MOCK_GENERATION=true` switch (below). |
 
-### Changed files
+**Changed:**
 
-- `app/api/gemini/generate/route.ts`: mock check runs **after** prompt validation and **before** the API key is used. Returns `isSimulated: true, isMock: true`.
-- `app/api/gemini/video/route.ts`: same idea for video.
-- `app/dashboard/page.tsx` and `components/InteractiveInfluencerGenerator.tsx`: when `data.isMock` is true they show the "Mock mode is on" message instead of "No API key is set" (which would be wrong, since the key *is* set).
-- `.env`: added `MOCK_GENERATION=true`.
+- `app/api/gemini/generate/route.ts`: in the `catch` block, a quota error now returns `sampleImageResponse(...)` with `isFallback: true` (status 200) instead of a 429 error. `prompt` was moved outside the `try` so `catch` can use it.
+- `app/api/gemini/video/route.ts`: a quota error now returns `{ isSimulated: true, isFallback: true, message }`.
+- `app/dashboard/page.tsx`: checks **both** images for a sample. The quota can run out between the portrait and the full-body image, so one can be real and the other a sample.
+- `components/InteractiveInfluencerGenerator.tsx`: shows the `message` from the server, so the user sees why a sample is shown.
+
+### Response flags (what the page receives)
+
+| Flag | Meaning |
+|---|---|
+| `isSimulated: true` | This is not a real Gemini result. (Already existed.) |
+| `isFallback: true` | Gemini **was tried**, but the quota is used up. |
+| `isMock: true` | Gemini was **skipped** because `MOCK_GENERATION=true`. |
+| `message` | Text to show the user. |
+
+### Optional: `MOCK_GENERATION` in `.env`
+
+```env
+MOCK_GENERATION=false   # normal: try Gemini first, samples only when quota is used up
+MOCK_GENERATION=true    # always samples, Gemini never called (saves quota while building UI)
+```
+
+Keep it `false` normally. `true` is useful when you work on the UI and don't want to spend your few free generations.
 
 ### Key concepts to study
 
-**1. Why the check is on the server, not the browser.** `MOCK_GENERATION` has no `NEXT_PUBLIC_` prefix, so it only exists on the server. Every page calls the same two API routes, so one check there covers the dashboard, the studio and the landing-page generator at once.
+**1. Why the fallback is on the server.** All three pages (dashboard, studio, landing-page generator) call the same two API routes, so one change there covers all of them.
 
-**2. `isSimulated` vs `isMock`.** `isSimulated` already existed and means "this is not a real Gemini result". `isMock` was added to say *why*: mock mode is switched on (as opposed to a missing key). The pages use it to pick the right message.
+**2. Why only quota errors fall back.** If every error became a sample, a typo in the API key would look like "it works" and you'd never notice. `isQuotaError()` in `lib/gemini.ts` matches only quota/rate-limit messages.
 
-**3. Validation still runs in mock mode.** An empty prompt still gets a 400 error, so you're testing real behaviour, not skipping it.
+**3. Status 200 instead of 429.** The sample *is* a valid answer for the page to show, so the route answers 200 and says what happened in `isFallback` and `message`.
 
-### Testing
+### Testing (with the real key, quota already used up)
 
 | Test | Result |
 |---|---|
-| `POST /api/gemini/generate` "fashion model in Paris" | Sample image in **1.7 s**, `isMock: true`, no Gemini call |
-| Same route, "gym influencer" | A **different** sample image |
-| `POST /api/gemini/video` | Mock JSON in **3.1 s** |
+| `POST /api/gemini/generate` | Gemini called → quota error → sample image, `isFallback: true`, in **0.5 s** |
+| `POST /api/gemini/video` | Gemini called → quota error → `isFallback: true` in **0.6 s** |
+| Wrong API key | Still an **error**: "API key not valid" (not hidden) |
+| `MOCK_GENERATION=true` (earlier test) | Sample image in 1.7 s, Gemini not called |
 | Empty prompt | Still **400** "Prompt is required…" |
 | `npx tsc --noEmit` | No errors |
 
+⚠️ **Not tested yet:** the success path with a key that has quota left (ours is used up). When you have a working key, generate one image to confirm a real image appears.
+
 ### When you get a paid key
 
-1. Put the key in `GEMINI_API_KEY` in `.env`.
-2. Set `MOCK_GENERATION=false`.
-3. Generate one image and one 5s video to confirm it all works.
+1. Put the key in `GEMINI_API_KEY` in `.env` (keep `MOCK_GENERATION=false`).
+2. Generate one image and one 5s video. You should get real results; sample data only appears again if the quota runs out.
 
-Note: credits are still deducted in mock mode (same as before for sample images), so the credit system can be tested too.
+Note: credits are still deducted when a sample is shown (same as before). This could be changed to charge only for real generations.
+
+---
+
+## 15. Cleanup: fixing every lint, TypeScript and build warning
+
+### Before
+
+| Check | Result |
+|---|---|
+| `npx eslint .` | **64 problems** (30 errors, 34 warnings) |
+| VS Code Problems panel | ~100 Tailwind "can be written as" warnings |
+| `npm run build` | passed, but with 2 warnings (`middleware` deprecated, wrong workspace root) |
+
+### After
+
+| Check | Result |
+|---|---|
+| `npx eslint .` | **0 problems** |
+| `npx tsc --noEmit` | **0 errors** |
+| `npm run build` | **0 warnings**, all 9 routes built |
+| Browser test (Playwright, 11 checks) | all pass, **0 console errors** |
+
+### What was fixed, and why
+
+#### 1. `setState` inside `useEffect` (React rule `react-hooks/set-state-in-effect`)
+
+**The problem:** code like this runs an extra render every time:
+
+```tsx
+// ❌ Before: render → effect runs → setUserPrompt → render again
+useEffect(() => {
+  setUserPrompt(buildPrompt(niche, style, platform));
+}, [niche, style, platform]);
+```
+
+**The rule of thumb:** an effect is for talking to things *outside* React (localStorage, Supabase, timers). If you're just copying or calculating from other state, there are better ways:
+
+| Situation | Fix | Where |
+|---|---|---|
+| Value is **calculated** from other state | A plain `const` (no state at all) | `dynamicPrompt` in `InfluencerStudio.tsx`; `videoLoadFailed = failedVideoSrc === videoSrc` in the generator |
+| Value must change **when the user clicks** something | Update it **in the click handler** | `changeSelection()` and `changeMediaType()` in `InteractiveInfluencerGenerator.tsx` |
+| Value comes from the **URL** at start | Lazy initial state: `useState(() => ...)` | OAuth error in `app/auth/signin/page.tsx` |
+| Value comes from **localStorage / Supabase / auth** | Keep the effect, with a comment explaining why | 4 places, marked `eslint-disable-next-line` + reason |
+
+Example from the generator:
+
+```tsx
+// ✅ After: one function updates everything when a niche/style/platform button is clicked
+const changeSelection = (next: { niche?: Niche; style?: Style; platform?: Platform }) => {
+  const n = next.niche ?? niche; /* ... */
+  setNiche(n); setStyle(s); setPlatform(p);
+  setUserPrompt(buildDefaultPrompt(n, s, p));
+  if (next.niche || next.style) { setProfile(INFLUENCER_DB[n][s]); setGeneratedVideoUrl(null); }
+};
+```
+
+Why localStorage still needs an effect: the page is first rendered **on the server**, where `localStorage` doesn't exist. Reading it during render would make the server HTML and browser HTML differ (a "hydration mismatch"). So it must be read after the first render, which is exactly what an effect does.
+
+#### 2. "Cannot access variable before it is declared" (`react-hooks/immutability`)
+
+`useEffect(() => { fetchProfile(); }, ...)` appeared **above** `const fetchProfile = ...`. It worked at runtime (effects run after render), but it's confusing and the effect's dependency list was missing `fetchProfile`.
+
+**Fix** (dashboard and studio): move the function above the effect and wrap it in `useCallback`:
+
+```tsx
+const fetchProfile = useCallback(async () => { /* ... */ }, [user]); // new function only when `user` changes
+useEffect(() => { /* ... */ fetchProfile(); }, [user, authLoading, router, fetchProfile]);
+```
+
+`useCallback` keeps the same function between renders, so listing it as a dependency doesn't re-run the effect on every render.
+
+#### 3. `any` types (`@typescript-eslint/no-explicit-any`)
+
+`any` turns off TypeScript's checking. Replaced with real types:
+
+- `catch (err: any)` → `catch (err)` + `const error = err instanceof Error ? err : new Error(String(err))`. In JavaScript **anything** can be thrown (a string, a number…), so we check before reading `.message`.
+- Dashboard: new `InfluencerModel` and `GeneratedPost` interfaces for `modelsList` / `postsList`.
+- Studio: new `DbPostRow` interface for the Supabase posts + models join.
+- `lib/gemini-video.ts`: new `InteractionStep` interface for Google's response.
+- Sign-in: `(signUpError as any).status` → `signUpError.status` (Supabase's `AuthError` already has `status`).
+
+#### 4. Small ones
+
+- Removed unused imports (`Sparkles`, `Zap`, `Check`, `Settings`) and unused `catch (e)` variables (`catch {` is allowed when you don't use the error).
+- Removed `getGeminiGenerationStatus()` from `lib/gemini.ts` (never called).
+- `postsList` had an unused setter → `const [postsList] = useState(...)`.
+- `<a href="/">` → `<Link href="/">` on the sign-in page (client-side navigation, no full reload).
+- `model's` in JSX → `model&apos;s`.
+
+#### 5. `<img>` warnings → rule turned off (on purpose)
+
+ESLint suggests Next.js `<Image>`. But our images are mostly **base64 data URLs from Gemini**, **blob: URLs** and remote avatars, which `<Image>` can't optimize anyway, and it needs fixed sizes or extra config. So `@next/next/no-img-element` is switched off in `eslint.config.mjs`, with a comment explaining why.
+
+`.github/modernize/**` (files from an editor extension, not part of the app) is also ignored by ESLint.
+
+#### 6. Tailwind v4 class names (105 changes in 12 files)
+
+Tailwind v4 renamed some classes. The old ones still work, but the editor warns. Changed with a script:
+
+| Old | New | Why |
+|---|---|---|
+| `bg-gradient-to-r` | `bg-linear-to-r` | v4 name (there are now also radial/conic gradients) |
+| `w-[500px]` | `w-125` | v4 accepts any number: 1 unit = 4px, so 500px = 125 |
+| `w-[250px]` | `w-62.5` | half-steps work too |
+| `aspect-[4/5]` | `aspect-4/5` | no brackets needed |
+| `flex-shrink-0` | `shrink-0` | shorter v4 name |
+
+Verified: every new class name is in the built CSS file, and the screenshot looks the same.
+
+#### 7. Build warnings
+
+- **`middleware.ts` → `proxy.ts`**: Next.js 16 renamed this file convention (see `node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/proxy.md`). Renamed the file and the function `middleware` → `proxy`. Same behaviour: it refreshes the Supabase session before every request. Tested: `/dashboard` still redirects to sign-in when logged out.
+- **Wrong workspace root**: there's an extra `package-lock.json` in `C:\Users\Umesh Gupta\` (your home folder), so Next.js guessed the wrong project root. Fixed by setting `turbopack.root` in `next.config.ts`. (You can also delete that stray file if you don't use it.)
+
+### Browser test (Playwright, production build)
+
+| Check | Result |
+|---|---|
+| Default prompt filled on load | PASS |
+| Clicking niche / style / platform updates the prompt | PASS |
+| You can still type your own prompt | PASS |
+| 1:1 selected → switch to Video → becomes 9:16, 1:1 hidden | PASS |
+| Generate video → "quota is used up" sample notice | PASS |
+| Generate image → "quota is used up" sample notice | PASS |
+| Sign-in shows OAuth error only when `?error=auth_callback_error` is in the URL | PASS |
+| Console errors | none |
+
+### Commands to check the project yourself
+
+```bash
+npx eslint .        # code quality: should print nothing
+npx tsc --noEmit    # TypeScript: should print nothing
+npm run build       # production build: should end with the route list, no ⚠
+```
+
+---
+
+## 16. Bug: "components.ComponentMod.handler is not a function" (stale .next cache)
+
+### Symptom
+
+Every page showed:
+
+```
+Runtime TypeError
+components.ComponentMod.handler is not a function
+Next.js version: 16.2.9 (Turbopack)
+```
+
+The dev server log had the same error, and all pages returned **500**.
+
+### Cause
+
+Nothing was wrong in the code. The **`.next` folder** (Next.js's compiled-code cache) was out of date:
+
+1. `npm run build` (production build) had been run **while `npm run dev` was running**. Both write into `.next`, so dev and production files got mixed.
+2. `middleware.ts` had been renamed to `proxy.ts`, but the running dev server still had the old compiled middleware in memory and cache.
+
+The dev server then loaded a compiled module that didn't match what it expected, so `handler` was missing.
+
+### Fix
+
+```powershell
+# 1. Stop the dev server (Ctrl+C in its terminal)
+# 2. Delete the cache. It's safe: Next.js rebuilds it.
+Remove-Item -Recurse -Force .next
+# 3. Start again
+npm run dev
+```
+
+After this, `/` and `/auth/signin` returned **200**, `/dashboard` redirected (307) as expected, and the API worked.
+
+### Lesson
+
+> When Next.js shows a strange error that doesn't point to your code (especially after renaming files, changing `next.config.ts`, or running `npm run build`), **stop the server, delete `.next`, and restart.** That's the first thing to try.
+
+Also: don't run `npm run build` while `npm run dev` is running in the same folder.
+
+### Separate issue found: Supabase project can't be reached
+
+The fresh dev log showed `TypeError: fetch failed` from `supabase.auth.getUser()` in `lib/supabase/middleware.ts`. Checking it:
+
+| Test | Result |
+|---|---|
+| `https://www.google.com` | 200 (internet works) |
+| `https://supabase.com` | 200 |
+| Your project URL (`<project>.supabase.co`) | **Could not resolve host** |
+| A made-up project URL | Could not resolve host (same) |
+
+So the project's address doesn't exist right now. Most likely the **free Supabase project was paused** (Supabase pauses free projects after about a week without activity).
+
+**To fix:** open the Supabase dashboard (supabase.com/dashboard) → your project → **Restore project**, then wait a few minutes. If the project was deleted, create a new one and put its URL and keys in `.env`.
+
+Until then the app still works: sign-in falls back to **Instant Demo Access**, and profiles/models use localStorage. The `fetch failed` lines in the log are just noise from that.
+
+#### The same problem in the browser: "Console TypeError: Failed to fetch"
+
+The browser can show this Next.js dev overlay:
+
+```
+Console TypeError: Failed to fetch
+  at SupabaseAuthClient._refreshAccessToken ...
+  at SupabaseAuthClient._recoverAndRefresh ...
+  at SupabaseAuthClient._initialize ...
+```
+
+**Why:** you signed in earlier, so the browser still has a saved Supabase session (an `sb-...-auth-token` cookie). When the page loads, the Supabase client sees the token has expired and tries to **refresh** it with the Supabase server. The server can't be reached (project paused), so `fetch` fails. Supabase catches this error itself and logs it with `console.error` (`node_modules/@supabase/auth-js/dist/module/GoTrueClient.js`, `_recoverAndRefresh`). The Next.js dev overlay shows every `console.error`, even ones that are handled.
+
+So the app isn't broken: the library just reports that it couldn't refresh the login. In production nobody sees the overlay; it's only a console message.
+
+**Fixes:**
+1. **Real fix:** restore the Supabase project (see above). The refresh then succeeds and the error disappears.
+2. **Quick fix for now:** clear the old login in the browser: DevTools (F12) → Application → Storage → **Clear site data** for `localhost:3000`. With no saved session, Supabase doesn't try to refresh, so there's no error. Then use **Instant Demo Access**.

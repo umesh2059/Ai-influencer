@@ -55,7 +55,7 @@ export default function Header() {
       <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
         {/* Logo */}
         <a href="#" className="flex items-center gap-2 group">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-purple-600 to-pink-600 flex items-center justify-center text-white shadow-lg shadow-purple-600/30 group-hover:scale-105 transition-transform duration-300">
+          <div className="w-9 h-9 rounded-xl bg-linear-to-tr from-purple-600 to-pink-600 flex items-center justify-center text-white shadow-lg shadow-purple-600/30 group-hover:scale-105 transition-transform duration-300">
             <Sparkles size={18} className="fill-white/10" />
           </div>
           <span className="font-bold text-xl tracking-tight text-white group-hover:text-purple-300 transition-colors duration-300">
@@ -87,7 +87,7 @@ export default function Header() {
                 onClick={() => router.push("/dashboard")}
                 className="flex items-center gap-2 text-sm font-semibold text-slate-300 hover:text-white transition-colors duration-200 cursor-pointer"
               >
-                <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-purple-500 to-pink-500 flex items-center justify-center text-white text-xs font-bold">
+                <div className="w-7 h-7 rounded-full bg-linear-to-tr from-purple-500 to-pink-500 flex items-center justify-center text-white text-xs font-bold">
                   {(
                     user.user_metadata?.full_name?.[0] ||
                     user.email?.[0] ||

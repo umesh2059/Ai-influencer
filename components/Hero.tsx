@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useRouter } from "next/navigation";
-import { Sparkles, Play, ArrowRight, Instagram, TikTok, YouTube, Twitter, Zap, Cpu } from "./Icons";
+import { Play, ArrowRight, Instagram, TikTok, YouTube, Twitter, Cpu } from "./Icons";
 import { useAuth } from "./AuthProvider";
 
 export default function Hero() {
@@ -20,12 +20,12 @@ export default function Hero() {
   return (
     <section className="relative pt-36 pb-20 overflow-hidden bg-grid-pattern">
       {/* Dynamic ambient background glow circles */}
-      <div className="absolute top-10 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-purple-600/10 rounded-full blur-[120px] pointer-events-none animate-pulse-glow" />
-      <div className="absolute top-48 left-10 w-[300px] h-[300px] bg-blue-600/10 rounded-full blur-[90px] pointer-events-none" />
-      <div className="absolute top-20 right-10 w-[250px] h-[250px] bg-pink-600/10 rounded-full blur-[80px] pointer-events-none" />
+      <div className="absolute top-10 left-1/2 -translate-x-1/2 w-150 h-75 bg-purple-600/10 rounded-full blur-[120px] pointer-events-none animate-pulse-glow" />
+      <div className="absolute top-48 left-10 w-75 h-75 bg-blue-600/10 rounded-full blur-[90px] pointer-events-none" />
+      <div className="absolute top-20 right-10 w-62.5 h-62.5 bg-pink-600/10 rounded-full blur-[80px] pointer-events-none" />
 
       {/* Grid overlay mask to fade background edges */}
-      <div className="absolute inset-0 bg-gradient-to-b from-transparent via-[#030014]/60 to-[#030014] pointer-events-none" />
+      <div className="absolute inset-0 bg-linear-to-b from-transparent via-[#030014]/60 to-[#030014] pointer-events-none" />
 
       <div className="max-w-7xl mx-auto px-6 relative z-10 text-center space-y-8">
         {/* Release Pill Badge */}
@@ -40,7 +40,7 @@ export default function Hero() {
         {/* Hero Title */}
         <h1 className="text-5xl md:text-7xl font-extrabold tracking-tight text-white max-w-4xl mx-auto leading-[1.1] md:leading-[1.05]">
           GenAI Influencers. <br />
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-fuchsia-500 to-pink-500">
+          <span className="text-transparent bg-clip-text bg-linear-to-r from-purple-400 via-fuchsia-500 to-pink-500">
             Scheduled to Go Viral.
           </span>
         </h1>
@@ -54,7 +54,7 @@ export default function Hero() {
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
           <button
             onClick={handleGetStarted}
-            className="w-full sm:w-auto py-4 px-8 rounded-2xl bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-semibold shadow-[0_4px_25px_rgba(168,85,247,0.35)] hover:scale-[1.02] transition-all duration-300 flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full sm:w-auto py-4 px-8 rounded-2xl bg-linear-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-semibold shadow-[0_4px_25px_rgba(168,85,247,0.35)] hover:scale-[1.02] transition-all duration-300 flex items-center justify-center gap-2 cursor-pointer"
           >
             Start Generating Free
             <ArrowRight size={16} />
@@ -94,7 +94,7 @@ export default function Hero() {
         {/* Hero Visual Mockup */}
         <div className="pt-16 max-w-5xl mx-auto relative animate-float">
           {/* Glowing border outline */}
-          <div className="absolute -inset-0.5 bg-gradient-to-r from-purple-500 via-indigo-500 to-pink-500 rounded-3xl blur-[8px] opacity-30" />
+          <div className="absolute -inset-0.5 bg-linear-to-r from-purple-500 via-indigo-500 to-pink-500 rounded-3xl blur-[8px] opacity-30" />
           
           <div className="relative glass-panel rounded-3xl border-slate-800/80 overflow-hidden shadow-2xl bg-slate-950/80">
             {/* Header topbar */}
@@ -135,7 +135,7 @@ export default function Hero() {
                     <span className="text-[10px] text-green-400">per post generation</span>
                   </div>
                   <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                    <div className="w-4/5 h-full bg-gradient-to-r from-purple-500 to-pink-500" />
+                    <div className="w-4/5 h-full bg-linear-to-r from-purple-500 to-pink-500" />
                   </div>
                 </div>
               </div>
@@ -159,12 +159,12 @@ export default function Hero() {
 
                 {/* Graph mockup */}
                 <div className="space-y-4">
-                  <div className="flex justify-between items-end h-[100px] gap-2 pt-2">
+                  <div className="flex justify-between items-end h-25 gap-2 pt-2">
                     {[35, 45, 30, 60, 50, 75, 90, 85, 110, 95, 130].map((val, idx) => (
                       <div key={idx} className="flex-1 flex flex-col items-center gap-2">
                         <div
                           style={{ height: `${val}px` }}
-                          className="w-full rounded-t-sm bg-gradient-to-t from-purple-600/40 to-purple-500 shadow-[0_0_10px_rgba(168,85,247,0.15)]"
+                          className="w-full rounded-t-sm bg-linear-to-t from-purple-600/40 to-purple-500 shadow-[0_0_10px_rgba(168,85,247,0.15)]"
                         />
                       </div>
                     ))}

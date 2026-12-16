@@ -127,17 +127,3 @@ export async function submitGeminiGeneration(
     created_at: new Date().toISOString(),
   };
 }
-
-export async function getGeminiGenerationStatus(
-  generationId: string,
-  apiKey?: string
-): Promise<GeminiGenerationResponse> {
-  return {
-    id: generationId,
-    state: "completed",
-    output: null,
-    model: "gemini-2.0-flash-preview-image-generation",
-    type: "image",
-    created_at: new Date().toISOString(),
-  };
-}

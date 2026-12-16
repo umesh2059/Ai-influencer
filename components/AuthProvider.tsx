@@ -66,7 +66,7 @@ async function upsertProfile(user: User) {
             .update({ credits: 300 })
             .eq("id", user.id);
         }
-      } catch (creditsErr) {
+      } catch {
         // Silently catch error if credits column doesn't exist
         console.log("Credits column not available yet in database.");
       }
@@ -92,10 +92,12 @@ export default function AuthProvider({
       if (localDemo) {
         try {
           const parsed = JSON.parse(localDemo);
+          // Restoring the demo user from localStorage (only readable in the browser, after the first render)
+          // eslint-disable-next-line react-hooks/set-state-in-effect
           setUser(parsed);
           setLoading(false);
           return;
-        } catch (e) {
+        } catch {
           localStorage.removeItem("ai_demo_user");
         }
       }

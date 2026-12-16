@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { createClient } from "@/lib/supabase/client";
@@ -85,6 +85,35 @@ interface Profile {
   created_at: string;
 }
 
+/** A virtual influencer shown in the Personas Directory */
+interface InfluencerModel {
+  id: string;
+  name: string;
+  gender: string;
+  bodyType: string;
+  skinTone: string;
+  ageRange: string;
+  hairStyle: string;
+  eyeColor: string;
+  avatarUrl: string;
+  niche: string;
+  style: string;
+  followers: string;
+  posts: string;
+  engagement: string;
+}
+
+/** A post shown under "Latest Generated Content" */
+interface GeneratedPost {
+  id: string;
+  modelName: string;
+  caption: string;
+  platform: string;
+  imageUrl: string;
+  createdAt: string;
+  status: string;
+}
+
 type TabType =
   | "dashboard"
   | "studio"
@@ -106,7 +135,7 @@ export default function DashboardPage() {
   const [studioView, setStudioView] = useState<"landing" | "create-model" | "create-post">("landing");
   
   // Models State
-  const [modelsList, setModelsList] = useState<any[]>([
+  const [modelsList, setModelsList] = useState<InfluencerModel[]>([
     {
       id: "aria-sterling",
       name: "Aria Sterling",
@@ -141,8 +170,8 @@ export default function DashboardPage() {
     }
   ]);
 
-  // Generated Posts State
-  const [postsList, setPostsList] = useState<any[]>([
+  // Generated Posts State (no setter yet: posts aren't added from the UI so far)
+  const [postsList] = useState<GeneratedPost[]>([
     {
       id: "post-1",
       modelName: "Aria Sterling",
@@ -199,34 +228,9 @@ export default function DashboardPage() {
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
-  useEffect(() => {
-    if (!authLoading && !user) {
-      router.push("/auth/signin");
-      return;
-    }
-
-    if (user) {
-      // Optimistically initialize profile immediately so dashboard renders with zero delay!
-      setProfile((prev) => prev || {
-        id: user.id,
-        email: user.email || "",
-        full_name: user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split("@")[0] || "Creator",
-        avatar_url: user.user_metadata?.avatar_url || null,
-        created_at: new Date().toISOString(),
-        credits: 300,
-      });
-      setSettingsName(user.user_metadata?.full_name || user.user_metadata?.name || "");
-      setSettingsEmail(user.email || "");
-      const savedGemini = localStorage.getItem("gemini_api_key");
-      if (savedGemini) setApiKeyGemini(savedGemini);
-      setProfileLoading(false);
-
-      // Background profile sync
-      fetchProfile();
-    }
-  }, [user, authLoading, router]);
-
-  const fetchProfile = async () => {
+  // useCallback keeps the same function between renders (it only changes when `user` changes),
+  // so it can safely be listed as a dependency of the useEffect below
+  const fetchProfile = useCallback(async () => {
     if (user?.id === "demo-creator-id") {
       setProfile({
         id: "demo-creator-id",
@@ -289,7 +293,36 @@ export default function DashboardPage() {
     } finally {
       setProfileLoading(false);
     }
-  };
+  }, [user]);
+
+  useEffect(() => {
+    if (!authLoading && !user) {
+      router.push("/auth/signin");
+      return;
+    }
+
+    if (user) {
+      // Optimistically initialize profile immediately so dashboard renders with zero delay!
+      // (Syncing from the auth user, which arrives after the first render, so an effect is needed.)
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setProfile((prev) => prev || {
+        id: user.id,
+        email: user.email || "",
+        full_name: user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split("@")[0] || "Creator",
+        avatar_url: user.user_metadata?.avatar_url || null,
+        created_at: new Date().toISOString(),
+        credits: 300,
+      });
+      setSettingsName(user.user_metadata?.full_name || user.user_metadata?.name || "");
+      setSettingsEmail(user.email || "");
+      const savedGemini = localStorage.getItem("gemini_api_key");
+      if (savedGemini) setApiKeyGemini(savedGemini);
+      setProfileLoading(false);
+
+      // Background profile sync
+      fetchProfile();
+    }
+  }, [user, authLoading, router, fetchProfile]);
 
   const deductCredits = async (amount: number) => {
     const currentCredits = profile?.credits ?? 300;
@@ -386,10 +419,12 @@ export default function DashboardPage() {
         generatedFullBodyUrl = fullBodyData.imageGeneration.output[0].url;
       }
 
-      if (portraitData.isSimulated) {
+      // Either image can be a sample (e.g. the quota ran out after the first one)
+      const sampleData = portraitData.isSimulated ? portraitData : fullBodyData.isSimulated ? fullBodyData : null;
+      if (sampleData) {
         setGenerationNotice(
-          portraitData.isMock
-            ? portraitData.message
+          sampleData.isFallback || sampleData.isMock
+            ? sampleData.message
             : "No Gemini API key is set, so these are sample images. Add your key in Settings to generate images from your options and prompt."
         );
       } else if (portraitData.error || fullBodyData.error) {
@@ -517,13 +552,13 @@ export default function DashboardPage() {
   return (
     <div className="min-h-screen bg-[#030014] text-white flex flex-col md:flex-row relative overflow-hidden">
       {/* Ambient backgrounds */}
-      <div className="absolute top-20 left-1/4 w-[500px] h-[300px] bg-purple-600/5 rounded-full blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-20 right-1/4 w-[400px] h-[300px] bg-pink-600/4 rounded-full blur-[100px] pointer-events-none" />
+      <div className="absolute top-20 left-1/4 w-125 h-75 bg-purple-600/5 rounded-full blur-[120px] pointer-events-none" />
+      <div className="absolute bottom-20 right-1/4 w-100 h-75 bg-pink-600/4 rounded-full blur-[100px] pointer-events-none" />
 
       {/* Mobile Header */}
       <header className="md:hidden flex items-center justify-between px-6 py-4 bg-black/40 border-b border-slate-900/60 backdrop-blur-md z-40">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-purple-600 to-pink-600 flex items-center justify-center text-white">
+          <div className="w-8 h-8 rounded-lg bg-linear-to-tr from-purple-600 to-pink-600 flex items-center justify-center text-white">
             <Sparkles size={16} className="fill-white/10" />
           </div>
           <span className="font-bold text-lg tracking-tight">
@@ -547,7 +582,7 @@ export default function DashboardPage() {
         <div>
           {/* Logo Section */}
           <div className="p-6 hidden md:flex items-center gap-2 border-b border-slate-900/60">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-purple-600 to-pink-600 flex items-center justify-center text-white shadow-lg shadow-purple-600/30">
+            <div className="w-9 h-9 rounded-xl bg-linear-to-tr from-purple-600 to-pink-600 flex items-center justify-center text-white shadow-lg shadow-purple-600/30">
               <Sparkles size={18} className="fill-white/10" />
             </div>
             <span className="font-bold text-xl tracking-tight text-white">
@@ -576,7 +611,7 @@ export default function DashboardPage() {
                   }}
                   className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-300 cursor-pointer ${
                     isActive
-                      ? "bg-gradient-to-r from-purple-600/20 to-pink-600/10 text-white border border-purple-500/20 shadow-md shadow-purple-950/10"
+                      ? "bg-linear-to-r from-purple-600/20 to-pink-600/10 text-white border border-purple-500/20 shadow-md shadow-purple-950/10"
                       : "text-slate-400 hover:text-white hover:bg-slate-900/30 border border-transparent"
                   }`}
                 >
@@ -598,7 +633,7 @@ export default function DashboardPage() {
                 className="w-9 h-9 rounded-full border border-slate-800"
               />
             ) : (
-              <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-purple-500 to-pink-500 flex items-center justify-center text-white text-sm font-bold">
+              <div className="w-9 h-9 rounded-full bg-linear-to-tr from-purple-500 to-pink-500 flex items-center justify-center text-white text-sm font-bold">
                 {(profile?.full_name?.[0] || user?.email?.[0] || "U").toUpperCase()}
               </div>
             )}
@@ -628,7 +663,7 @@ export default function DashboardPage() {
               <div>
                 <h1 className="text-3xl font-extrabold tracking-tight">
                   Welcome back,{" "}
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-500">
+                  <span className="text-transparent bg-clip-text bg-linear-to-r from-purple-400 to-pink-500">
                     {profile?.full_name || user?.email?.split("@")[0] || "Creator"}
                   </span>
                 </h1>
@@ -638,7 +673,7 @@ export default function DashboardPage() {
               </div>
               <button
                 onClick={() => setActiveTab("studio")}
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 text-sm font-semibold text-white shadow-lg shadow-purple-600/20 hover:shadow-purple-600/35 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 flex items-center gap-2 cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-linear-to-r from-purple-600 to-pink-600 text-sm font-semibold text-white shadow-lg shadow-purple-600/20 hover:shadow-purple-600/35 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300 flex items-center gap-2 cursor-pointer"
               >
                 <Sparkles size={16} />
                 Generate Model
@@ -677,7 +712,7 @@ export default function DashboardPage() {
                   key={idx}
                   className="bg-slate-950/40 border border-slate-900/80 rounded-2xl p-6 hover:border-slate-800 transition-all duration-300 relative group overflow-hidden"
                 >
-                  <div className="absolute top-0 left-0 w-1 h-full bg-gradient-to-b from-purple-600 to-pink-600 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                  <div className="absolute top-0 left-0 w-1 h-full bg-linear-to-b from-purple-600 to-pink-600 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                   <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500 block mb-2">
                     {stat.label}
                   </span>
@@ -799,14 +834,14 @@ export default function DashboardPage() {
             </div>
 
             {/* Quick Actions Panel */}
-            <div className="p-6 rounded-2xl bg-gradient-to-r from-purple-900/20 to-pink-900/20 border border-purple-500/10 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="p-6 rounded-2xl bg-linear-to-r from-purple-900/20 to-pink-900/20 border border-purple-500/10 flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1">
                 <h4 className="font-bold text-base flex items-center gap-2">
                   <Zap size={16} className="text-purple-400 animate-pulse" />
                   Ready to publish?
                 </h4>
                 <p className="text-xs text-slate-400">
-                  Simulate your digital model's social media scheduler to optimize your post times.
+                  Simulate your digital model&apos;s social media scheduler to optimize your post times.
                 </p>
               </div>
               <button
@@ -832,7 +867,7 @@ export default function DashboardPage() {
                     </p>
                   </div>
                   {/* Credits Badge */}
-                  <div className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-purple-500/15 to-pink-500/10 border border-purple-500/20 text-purple-400 font-bold text-sm shadow-md shadow-purple-950/30">
+                  <div className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-linear-to-r from-purple-500/15 to-pink-500/10 border border-purple-500/20 text-purple-400 font-bold text-sm shadow-md shadow-purple-950/30">
                     <span className="animate-pulse text-purple-400 text-base">✨</span>
                     <span>{profile?.credits ?? 300} Credits</span>
                   </div>
@@ -843,11 +878,11 @@ export default function DashboardPage() {
                   {/* Option 1: Add New Model */}
                   <div
                     onClick={() => setStudioView("create-model")}
-                    className="group bg-slate-950/40 border border-slate-900/80 hover:border-purple-500/50 hover:bg-slate-950/60 rounded-3xl p-6 transition-all duration-300 cursor-pointer relative overflow-hidden flex flex-col justify-between min-h-[220px]"
+                    className="group bg-slate-950/40 border border-slate-900/80 hover:border-purple-500/50 hover:bg-slate-950/60 rounded-3xl p-6 transition-all duration-300 cursor-pointer relative overflow-hidden flex flex-col justify-between min-h-55"
                   >
                     <div className="absolute top-0 right-0 w-32 h-32 bg-purple-600/10 rounded-full blur-2xl group-hover:bg-purple-600/15 transition-all duration-300" />
                     <div className="space-y-4">
-                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-purple-600/30">
+                      <div className="w-12 h-12 rounded-2xl bg-linear-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-purple-600/30">
                         {/* User Plus SVG Icon */}
                         <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
@@ -871,11 +906,11 @@ export default function DashboardPage() {
                   {/* Option 2: Create a Post */}
                   <div
                     onClick={() => setStudioView("create-post")}
-                    className="group bg-slate-950/40 border border-slate-900/80 hover:border-pink-500/50 hover:bg-slate-950/60 rounded-3xl p-6 transition-all duration-300 cursor-pointer relative overflow-hidden flex flex-col justify-between min-h-[220px]"
+                    className="group bg-slate-950/40 border border-slate-900/80 hover:border-pink-500/50 hover:bg-slate-950/60 rounded-3xl p-6 transition-all duration-300 cursor-pointer relative overflow-hidden flex flex-col justify-between min-h-55"
                   >
                     <div className="absolute top-0 right-0 w-32 h-32 bg-pink-600/10 rounded-full blur-2xl group-hover:bg-pink-600/15 transition-all duration-300" />
                     <div className="space-y-4">
-                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-pink-600 to-rose-600 flex items-center justify-center text-white shadow-lg shadow-pink-600/30">
+                      <div className="w-12 h-12 rounded-2xl bg-linear-to-tr from-pink-600 to-rose-600 flex items-center justify-center text-white shadow-lg shadow-pink-600/30">
                         {/* Plus Circle Image SVG Icon */}
                         <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                           <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
@@ -921,7 +956,7 @@ export default function DashboardPage() {
                                 className="w-14 h-14 rounded-2xl object-cover border border-slate-800 shadow-md shadow-black/40"
                               />
                             ) : (
-                              <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-purple-500 to-pink-500 flex items-center justify-center text-white text-lg font-bold border border-slate-800">
+                              <div className="w-14 h-14 rounded-2xl bg-linear-to-tr from-purple-500 to-pink-500 flex items-center justify-center text-white text-lg font-bold border border-slate-800">
                                 {model.name[0]}
                               </div>
                             )}
@@ -1075,7 +1110,7 @@ export default function DashboardPage() {
                                 onClick={() => setNewModelGender(gender.value)}
                                 className={`px-4 py-3 rounded-xl border text-xs font-bold transition-all duration-300 cursor-pointer text-center ${
                                   isSel
-                                    ? "bg-gradient-to-b from-purple-900/30 to-purple-600/10 border-purple-500 shadow-lg shadow-purple-950/20 text-white"
+                                    ? "bg-linear-to-b from-purple-900/30 to-purple-600/10 border-purple-500 shadow-lg shadow-purple-950/20 text-white"
                                     : "bg-slate-950/40 border-slate-900 text-slate-400 hover:text-white"
                                 }`}
                               >
@@ -1284,7 +1319,7 @@ export default function DashboardPage() {
                       <button
                         onClick={handleGenerateModel}
                         disabled={isGeneratingModel}
-                        className="px-6 py-3.5 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 hover:scale-[1.02] active:scale-[0.98] disabled:scale-100 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-300 text-sm font-semibold text-white shadow-lg shadow-purple-600/20 hover:shadow-purple-600/35 cursor-pointer flex items-center gap-2"
+                        className="px-6 py-3.5 rounded-xl bg-linear-to-r from-purple-600 to-pink-600 hover:scale-[1.02] active:scale-[0.98] disabled:scale-100 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-300 text-sm font-semibold text-white shadow-lg shadow-purple-600/20 hover:shadow-purple-600/35 cursor-pointer flex items-center gap-2"
                       >
                         <Sparkles size={16} /> Generate Influencer with Gemini (-50 Credits)
                       </button>
@@ -1293,8 +1328,8 @@ export default function DashboardPage() {
 
                   {/* Right Column: Visual Preview Panel (5 cols) */}
                   <div className="lg:col-span-5 flex flex-col justify-stretch">
-                    <div className="flex-1 bg-slate-950/40 border border-slate-900/85 rounded-3xl p-6 shadow-2xl flex flex-col items-center justify-center min-h-[400px] relative overflow-hidden">
-                      <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-br from-purple-600/5 via-transparent to-pink-600/5 pointer-events-none" />
+                    <div className="flex-1 bg-slate-950/40 border border-slate-900/85 rounded-3xl p-6 shadow-2xl flex flex-col items-center justify-center min-h-100 relative overflow-hidden">
+                      <div className="absolute top-0 left-0 w-full h-full bg-linear-to-br from-purple-600/5 via-transparent to-pink-600/5 pointer-events-none" />
 
                       {isGeneratingModel ? (
                         /* Simulated step generation screen */
@@ -1322,7 +1357,7 @@ export default function DashboardPage() {
                           {/* Progress bar */}
                           <div className="w-full h-1 bg-slate-900 rounded-full overflow-hidden">
                             <div
-                              className="h-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all duration-300"
+                              className="h-full bg-linear-to-r from-purple-500 to-pink-500 transition-all duration-300"
                               style={{ width: `${(generationModelStep + 1) * 20}%` }}
                             />
                           </div>
@@ -1349,9 +1384,9 @@ export default function DashboardPage() {
                             {/* Portrait Face image */}
                             <div className="space-y-2">
                               <span className="text-[10px] font-bold text-slate-400 block text-center uppercase tracking-wider">Portrait Face</span>
-                              <div className="aspect-[4/5] rounded-2xl overflow-hidden border border-purple-500/25 relative group shadow-lg shadow-black/60">
+                              <div className="aspect-4/5 rounded-2xl overflow-hidden border border-purple-500/25 relative group shadow-lg shadow-black/60">
                                 <img src={generatedPortrait} alt="Portrait Face preview" className="w-full h-full object-cover" />
-                                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end justify-center p-3">
+                                <div className="absolute inset-0 bg-linear-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end justify-center p-3">
                                   <span className="text-[10px] text-white font-medium">Consistent Face mesh</span>
                                 </div>
                               </div>
@@ -1360,9 +1395,9 @@ export default function DashboardPage() {
                             {/* Full body image */}
                             <div className="space-y-2">
                               <span className="text-[10px] font-bold text-slate-400 block text-center uppercase tracking-wider">Full Body Pose</span>
-                              <div className="aspect-[4/5] rounded-2xl overflow-hidden border border-pink-500/25 relative group shadow-lg shadow-black/60">
+                              <div className="aspect-4/5 rounded-2xl overflow-hidden border border-pink-500/25 relative group shadow-lg shadow-black/60">
                                 <img src={generatedFullBody} alt="Full body pose preview" className="w-full h-full object-cover" />
-                                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end justify-center p-3">
+                                <div className="absolute inset-0 bg-linear-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end justify-center p-3">
                                   <span className="text-[10px] text-white font-medium">Consistent Body rigging</span>
                                 </div>
                               </div>
@@ -1388,7 +1423,7 @@ export default function DashboardPage() {
                           <div className="flex gap-3">
                             <button
                               onClick={() => {
-                                const newModel = {
+                                const newModel: InfluencerModel = {
                                   id: `model-${Date.now()}`,
                                   name: newModelName,
                                   gender: newModelGender,
@@ -1522,7 +1557,7 @@ export default function DashboardPage() {
                   {[20, 25, 23, 30, 42, 50, 48, 55, 62, 70, 85, 98].map((val, idx) => (
                     <div key={idx} className="flex-1 flex flex-col items-center gap-2 group">
                       <div
-                        className="w-full bg-gradient-to-t from-purple-600 to-pink-500 rounded-t-md hover:from-purple-500 hover:to-pink-400 transition-all duration-300 relative"
+                        className="w-full bg-linear-to-t from-purple-600 to-pink-500 rounded-t-md hover:from-purple-500 hover:to-pink-400 transition-all duration-300 relative"
                         style={{ height: `${val}%` }}
                       >
                         <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-slate-900 text-[10px] px-1.5 py-0.5 rounded border border-slate-800 opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap">
@@ -1589,7 +1624,7 @@ export default function DashboardPage() {
                     alt={`Asset ${idx + 1}`}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-4">
+                  <div className="absolute inset-0 bg-linear-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-4">
                     <span className="text-[10px] font-bold text-purple-400 uppercase">Aria Sterling</span>
                     <p className="text-xs text-white truncate font-medium">Render #{1000 + idx}</p>
                   </div>
